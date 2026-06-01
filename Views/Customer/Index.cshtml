@@ -1,0 +1,114 @@
+﻿@model BilliardClub.Web.ViewModels.CustomerDashboardViewModel
+@{
+    ViewData["Title"] = "Trang khách hàng";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+@functions{
+    private string SvgAvatar(string name, string bg = "#4f7362")
+    {
+        var label = string.IsNullOrWhiteSpace(name) ? "?" : name.Trim().Split(' ').Last().Substring(0,1).ToUpperInvariant();
+        var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'><rect width='140' height='140' rx='20' fill='{bg}' /><text x='50%' y='57%' text-anchor='middle' font-family='Arial, sans-serif' font-size='64' font-weight='700' fill='white'>{label}</text></svg>";
+        return $"data:image/svg+xml;utf8,{Uri.EscapeDataString(svg)}";
+    }
+}
+
+<div class="container-fluid px-4">
+    <div class="row">
+        <div class="col-12 mt-3 mb-2">
+            <h2 class="fw-bold">Xin chào, @(Model.Customer?.FullName ?? "Khách hàng")</h2>
+            <p class="text-muted">Trang quản lý cá nhân — xem lịch sử, đặt bàn và cập nhật hồ sơ.</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="card shadow-sm">
+                <div class="card-body text-center">
+                    <img src="@SvgAvatar(Model.Customer?.FullName ?? "?")" class="rounded-3 mb-3" alt="avatar" style="width:120px;height:120px;object-fit:cover;" />
+                    <h5 class="fw-bold">@Model.Customer?.FullName</h5>
+                    <div class="text-muted mb-2">@Model.Customer?.Email</div>
+                    <div class="mb-3">@Model.Customer?.Phone</div>
+                    <a asp-action="Profile" class="btn btn-outline-primary btn-sm">Chỉnh sửa hồ sơ</a>
+                </div>
+            </div>
+
+            <div class="card mt-3 shadow-sm">
+                <div class="card-body">
+                    <h6 class="fw-bold">Điểm thành viên</h6>
+                    <div class="display-6 text-success">@Model.Customer?.Points ?? 0</div>
+                    <small class="text-muted">Tích điểm khi thanh toán</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="mb-0">Đơn hàng gần đây</h5>
+                        <a asp-controller="Orders" asp-action="CustomerHistory" class="btn btn-sm btn-outline-secondary">Xem tất cả</a>
+                    </div>
+                    @if (Model.RecentOrders.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>OrderId</th>
+                                        <th>Thời gian</th>
+                                        <th>Trạng thái</th>
+                                        <th class="text-end">Tổng</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var o in Model.RecentOrders)
+                                    {
+                                        <tr>
+                                            <td>@o.OrderId</td>
+                                            <td>@(o.CheckInTime.ToString("dd/MM/yyyy HH:mm"))</td>
+                                            <td>@o.Status</td>
+                                            <td class="text-end">@o.FinalAmount.ToString("N0") VND</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center text-muted py-4">Bạn chưa có đơn hàng nào gần đây.</div>
+                    }
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="mb-0">Lịch sử đặt trước</h5>
+                        <a asp-controller="Bookings" asp-action="Index" class="btn btn-sm btn-outline-secondary">Xem tất cả</a>
+                    </div>
+                    @if (Model.RecentBookings.Any())
+                    {
+                        <ul class="list-group list-group-flush">
+                            @foreach (var b in Model.RecentBookings)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <div class="fw-bold">Bàn @(b.PoolTableId)</div>
+                                        <div class="text-muted small">@b.BookingTime.ToString("dd/MM/yyyy HH:mm")</div>
+                                    </div>
+                                    <div class="text-muted">@b.Status</div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <div class="text-center text-muted py-4">Bạn chưa đặt trước bàn nào.</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

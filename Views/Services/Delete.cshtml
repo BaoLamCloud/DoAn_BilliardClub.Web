@@ -1,0 +1,20 @@
+@model BilliardClub.Web.Models.ServiceItem
+
+<h2>Xóa dịch vụ</h2>
+
+<div class="card p-3">
+    <h4>@Model.ServiceName</h4>
+    @if (!string.IsNullOrEmpty(Model.ImageUrl))
+    {
+        <img src="@Model.ImageUrl" style="max-width:200px;display:block;margin-bottom:8px;" />
+    }
+    <p>Đơn giá: @Model.Price.ToString("N0")</p>
+    <p>Đơn vị: @Model.Unit</p>
+    <p>Loại: @(Model.Category ?? "-")</p>
+
+    <form asp-action="Delete" method="post">
+        <input type="hidden" asp-for="ServiceItemId" />
+        <button type="submit" class="btn btn-danger">Xác nhận xóa</button>
+        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+    </form>
+</div>

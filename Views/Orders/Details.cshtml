@@ -1,0 +1,45 @@
+﻿@model BilliardClub.Web.Models.Order
+
+<h2>Chi tiết Order</h2>
+
+<p><strong>Khách hàng:</strong> @Model.Customer?.FullName</p>
+<p><strong>Bàn:</strong> @Model.PoolTable?.TableName</p>
+<p><strong>Giờ vào:</strong> @Model.CheckInTime.ToString("dd/MM/yyyy HH:mm")</p>
+<p><strong>Trạng thái:</strong> @Model.Status</p>
+
+<p>
+    <a asp-action="AddService" asp-route-id="@Model.OrderId" class="btn btn-success">Thêm dịch vụ</a>
+    <a asp-action="Checkout" asp-route-id="@Model.OrderId" class="btn btn-warning">Thanh toán</a>
+</p>
+
+<h4>Dịch vụ đã dùng</h4>
+<table class="table table-bordered">
+    <thead>
+        <tr>
+            <th>Dịch vụ</th>
+            <th>Số lượng</th>
+            <th>Đơn giá</th>
+            <th>Thành tiền</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var d in Model.OrderDetails)
+        {
+            <tr>
+                <td>@d.ServiceItem?.ServiceName</td>
+                <td>@d.Quantity</td>
+                <td>@d.UnitPrice.ToString("N0")</td>
+                <td>@d.Amount.ToString("N0")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (Model.Status == "Đã thanh toán")
+{
+    <h4>Tổng kết</h4>
+    <p><strong>Tiền bàn:</strong> @Model.TableFee.ToString("N0")</p>
+    <p><strong>Tiền dịch vụ:</strong> @Model.ServiceFee.ToString("N0")</p>
+    <p><strong>Giảm giá:</strong> @Model.Discount.ToString("N0")</p>
+    <p><strong>Tổng tiền:</strong> @Model.FinalAmount.ToString("N0")</p>
+}

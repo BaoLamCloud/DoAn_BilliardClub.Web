@@ -1,0 +1,194 @@
+@model BilliardClub.Web.Models.PoolTable
+@{
+    ViewData["Title"] = "Xóa bàn";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var hasImage = !string.IsNullOrWhiteSpace(Model.ImageUrl);
+    var hasActiveOrder = ViewBag.HasActiveOrder as bool? ?? false;
+    var totalOrders = ViewBag.TotalOrders as int? ?? 0;
+}
+
+<style>
+    .delete-wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+    }
+
+    .delete-card {
+        border: 0;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 18px 50px rgba(15, 23, 42, .08);
+        background: #fff;
+    }
+
+    .delete-hero {
+        background: linear-gradient(135deg, #b91c1c, #7f1d1d);
+        color: #fff;
+        padding: 24px 28px;
+    }
+
+    .delete-hero h1 {
+        margin: 0 0 8px;
+        font-size: 2rem;
+        font-weight: 900;
+    }
+
+    .delete-body {
+        padding: 24px 28px 28px;
+    }
+
+    .image-box {
+        border-radius: 18px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #f8fafb 0%, #f1f5f9 100%);
+        min-height: 250px;
+        display: grid;
+        place-items: center;
+        border: 1px solid #e5e7eb;
+    }
+
+    .image-box img {
+        width: 100%;
+        height: 250px;
+        object-fit: cover;
+        display: block;
+    }
+
+    .image-placeholder {
+        text-align: center;
+        color: #6b7280;
+        padding: 18px;
+    }
+
+    .image-placeholder .big-icon {
+        font-size: 2.8rem;
+        margin-bottom: 10px;
+        line-height: 1;
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .info-chip {
+        border: 1px solid #edf0f2;
+        border-radius: 14px;
+        padding: 12px 14px;
+        background: #fff;
+    }
+
+    .info-label {
+        font-size: .9rem;
+        color: #6b7280;
+        font-weight: 700;
+        margin-bottom: 3px;
+    }
+
+    .info-value {
+        font-weight: 800;
+        color: #111827;
+    }
+
+    .warning-box {
+        border: 1px solid #f3d6d6;
+        background: #fff7f7;
+        color: #991b1b;
+        border-radius: 14px;
+        padding: 14px 16px;
+        font-weight: 600;
+    }
+
+    .btn-danger-soft {
+        background: #dc3545;
+        color: #fff;
+        border: none;
+        border-radius: 12px;
+        padding: 10px 16px;
+        font-weight: 700;
+    }
+
+    .btn-danger-soft:hover {
+        color: #fff;
+        filter: brightness(1.05);
+    }
+
+    @@media (max-width: 768px) {
+        .info-grid { grid-template-columns: 1fr; }
+    }
+</style>
+
+<div class="delete-wrap py-3 py-lg-4">
+    <div class="delete-card">
+        <div class="delete-hero">
+            <h1>Xóa bàn</h1>
+            <p class="mb-0">Kiểm tra lại thông tin trước khi xác nhận xóa khỏi hệ thống.</p>
+        </div>
+
+        <div class="delete-body">
+            @if (hasActiveOrder)
+            {
+                <div class="warning-box mb-4">
+                    Bàn này đang có order hoạt động nên không thể xóa lúc này.
+                </div>
+            }
+
+            <div class="row g-4 align-items-start">
+                <div class="col-lg-4">
+                    <div class="image-box">
+                        @if (hasImage)
+                        {
+                            <img src="@Model.ImageUrl" alt="Ảnh bàn" />
+                        }
+                        else
+                        {
+                            <div class="image-placeholder">
+                                <div class="big-icon">🪑</div>
+                                <div class="fw-semibold">Chưa có ảnh</div>
+                                <div>Hình ảnh bàn sẽ hiện ở đây</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="col-lg-8">
+                    <h3 class="mb-2">@Model.TableName</h3>
+                    <div class="text-muted mb-3">Bàn sẽ bị xóa khỏi danh sách quản lý. Ảnh đại diện cũng sẽ được xóa khỏi thư mục uploads nếu có.</div>
+
+                    <div class="info-grid mb-4">
+                        <div class="info-chip">
+                            <div class="info-label">Loại bàn</div>
+                            <div class="info-value">@Model.TableType</div>
+                        </div>
+                        <div class="info-chip">
+                            <div class="info-label">Trạng thái</div>
+                            <div class="info-value">@Model.Status</div>
+                        </div>
+                        <div class="info-chip">
+                            <div class="info-label">Giá giờ</div>
+                            <div class="info-value">@Model.HourlyRate.ToString("N0") VND/giờ</div>
+                        </div>
+                        <div class="info-chip">
+                            <div class="info-label">Tổng order liên quan</div>
+                            <div class="info-value">@totalOrders</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="fw-bold mb-2">Mô tả</div>
+                        <div class="text-muted">@(string.IsNullOrWhiteSpace(Model.Description) ? "Không có mô tả." : Model.Description)</div>
+                    </div>
+
+                    <form asp-action="Delete" asp-route-id="@Model.PoolTableId" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn-danger-soft" @(hasActiveOrder ? "disabled" : "")>
+                            Xác nhận xóa
+                        </button>
+                        <a asp-action="Index" asp-route-tableId="@Model.PoolTableId" class="btn btn-outline-secondary ms-2">Hủy</a>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

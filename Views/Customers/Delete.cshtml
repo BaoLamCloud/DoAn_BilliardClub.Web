@@ -1,0 +1,105 @@
+﻿@model BilliardClub.Web.Models.Customer
+@{
+    ViewData["Title"] = "Xóa khách hàng";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Xóa khách hàng</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <style>
+            :root {
+                --green: #4f7362;
+                --green-dark: #355847;
+                --bg: #eef2ef;
+                --danger: #dc3545;
+            }
+
+            body {
+                min-height: 100vh;
+                margin: 0;
+                background: var(--bg);
+                font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+            }
+
+            .page-wrap {
+                max-width: 900px;
+                margin: 0 auto;
+                padding: 28px 20px 40px;
+            }
+
+            .header-card {
+                background: linear-gradient(135deg, #dc3545, #b02a37);
+                color: #fff;
+                border-radius: 22px;
+                padding: 24px 28px;
+                box-shadow: 0 18px 40px rgba(176,42,55,.18);
+                margin-bottom: 24px;
+            }
+
+            .form-card {
+                background: #fff;
+                border-radius: 22px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.08);
+                padding: 28px;
+            }
+
+            .info-row {
+                padding: 10px 0;
+                border-bottom: 1px solid #edf0ee;
+            }
+
+                .info-row:last-child {
+                    border-bottom: none;
+                }
+
+            .btn-danger-soft {
+                background: #dc3545;
+                color: #fff;
+                border: none;
+                border-radius: 12px;
+                padding: 10px 16px;
+                font-weight: 700;
+            }
+
+                .btn-danger-soft:hover {
+                    color: #fff;
+                    filter: brightness(1.05);
+                }
+    </style>
+</head>
+<body>
+    <div class="page-wrap">
+        <div class="header-card">
+            <h2 class="mb-1">Xóa khách hàng</h2>
+            <p class="mb-0">Bạn có chắc chắn muốn xóa khách hàng này không?</p>
+        </div>
+
+        <div class="form-card">
+            <div class="mb-4">
+                <div class="info-row"><strong>Họ và tên:</strong> @Model.FullName</div>
+                <div class="info-row"><strong>Email:</strong> @Model.Email</div>
+                <div class="info-row"><strong>Số điện thoại:</strong> @Model.Phone</div>
+                <div class="info-row"><strong>Địa chỉ:</strong> @Model.Address</div>
+            </div>
+
+            <form asp-action="Delete" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="CustomerId" />
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn-danger-soft">
+                        <i class="fa-solid fa-trash me-1"></i> Xóa
+                    </button>
+                    <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

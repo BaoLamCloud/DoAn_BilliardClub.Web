@@ -1,0 +1,194 @@
+﻿@{
+    ViewData["Title"] = "Đăng nhập";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Đăng nhập</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <style>
+            body {
+                min-height: 100vh;
+                margin: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #eef2ef;
+                font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+            }
+
+            .auth-card {
+                width: 100%;
+                max-width: 560px;
+                background: #fff;
+                border-radius: 24px;
+                box-shadow: 0 20px 50px rgba(0,0,0,.10);
+                overflow: hidden;
+            }
+
+            .auth-header {
+                padding: 30px;
+                text-align: center;
+                background: linear-gradient(135deg, #4f7362, #355847);
+                color: #fff;
+            }
+
+            .auth-logo {
+                width: 76px;
+                height: 76px;
+                margin: 0 auto 14px;
+                border-radius: 22px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #fff;
+                font-size: 2rem;
+                background: rgba(255,255,255,.14);
+            }
+
+            .auth-body {
+                padding: 28px 30px 30px;
+            }
+
+            .nav-tabs .nav-link {
+                color: #4f7362;
+                font-weight: 700;
+            }
+
+                .nav-tabs .nav-link.active {
+                    background: #4f7362;
+                    color: #fff;
+                }
+
+            .form-control {
+                height: 48px;
+                border-radius: 12px;
+            }
+
+            .btn-auth {
+                width: 100%;
+                height: 48px;
+                border: none;
+                border-radius: 12px;
+                background: #4f7362;
+                color: #fff;
+                font-weight: 700;
+            }
+
+            .success-banner {
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                padding: 14px 16px;
+                border-radius: 16px;
+                background: linear-gradient(135deg, #e8f7ee, #dff3e7);
+                border: 1px solid #b9e3c8;
+                margin-bottom: 18px;
+            }
+
+            .success-icon {
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                background: #4f7362;
+                color: #fff;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .error-banner {
+                border-radius: 14px;
+            }
+    </style>
+</head>
+<body>
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="auth-logo">
+                <i class="fa-solid fa-bowling-ball"></i>
+            </div>
+            <h3 class="mb-1">Đăng nhập hệ thống</h3>
+            <div>Chọn đúng loại tài khoản của bạn</div>
+        </div>
+
+        <div class="auth-body">
+            @if (TempData["SuccessMessage"] != null)
+            {
+                <div class="success-banner">
+                    <div class="success-icon">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold">Thành công</div>
+                        <div>@TempData["SuccessMessage"]</div>
+                    </div>
+                </div>
+            }
+
+            @if (ViewBag.ErrorMessage != null)
+            {
+                <div class="alert alert-danger error-banner">
+                    @ViewBag.ErrorMessage
+                </div>
+            }
+
+            <ul class="nav nav-tabs mb-4">
+                <li class="nav-item">
+                    <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#staffTab" type="button">
+                        Nhân viên / Quản trị
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#customerTab" type="button">
+                        Khách hàng
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="staffTab">
+                    <form asp-action="LoginStaff" method="post">
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input name="email" type="email" class="form-control" placeholder="Nhập email nhân viên" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Mật khẩu</label>
+                            <input name="password" type="password" class="form-control" placeholder="Nhập mật khẩu" />
+                        </div>
+                        <button type="submit" class="btn-auth">Đăng nhập nhân viên</button>
+                    </form>
+                </div>
+
+                <div class="tab-pane fade" id="customerTab">
+                    <form asp-action="LoginCustomer" method="post">
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input name="email" type="email" class="form-control" placeholder="Nhập email khách hàng" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Mật khẩu</label>
+                            <input name="password" type="password" class="form-control" placeholder="Nhập mật khẩu" />
+                        </div>
+                        <button type="submit" class="btn-auth">Đăng nhập khách hàng</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="text-center mt-4">
+                Chưa có tài khoản? <a asp-action="Register" asp-controller="Account">Đăng ký ngay</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+﻿@model IEnumerable<BilliardClub.Web.Models.ServiceItem>
+
+<h2>Quản lý dịch vụ</h2>
+
+<form method="get" class="mb-3">
+    <input type="text" name="searchString" class="form-control" placeholder="Tìm theo tên dịch vụ..." />
+</form>
+
+<p>
+    <a asp-action="Create" class="btn btn-success">Thêm dịch vụ</a>
+</p>
+
+@{
+    var drinks = Model?.Where(s => string.IsNullOrEmpty(s.Category) || s.Category == "Drink");
+    var foods = Model?.Where(s => s.Category == "Food");
+}
+
+<h4>Đồ uống</h4>
+<table class="table table-bordered">
+    <thead>
+        <tr>
+            <th>Ảnh</th>
+            <th>Tên dịch vụ</th>
+            <th>Đơn giá</th>
+            <th>Đơn vị</th>
+            <th>Hoạt động</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in drinks ?? Enumerable.Empty<BilliardClub.Web.Models.ServiceItem>())
+        {
+            <tr>
+                <td>
+                    @if (!string.IsNullOrEmpty(item.ImageUrl))
+                    {
+                        <img src="@item.ImageUrl" style="width:60px;height:60px;object-fit:cover;" />
+                    }
+                </td>
+                <td>@item.ServiceName</td>
+                <td>@item.Price.ToString("N0")</td>
+                <td>@item.Unit</td>
+                <td>@(item.IsActive ? "Có" : "Không")</td>
+                <td>
+                    <a asp-action="Edit" asp-route-id="@item.ServiceItemId" class="btn btn-sm btn-primary">Sửa</a>
+                    <a asp-action="Delete" asp-route-id="@item.ServiceItemId" class="btn btn-sm btn-danger">Xóa</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<h4>Đồ ăn</h4>
+<table class="table table-bordered">
+    <thead>
+        <tr>
+            <th>Ảnh</th>
+            <th>Tên dịch vụ</th>
+            <th>Đơn giá</th>
+            <th>Đơn vị</th>
+            <th>Hoạt động</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in foods ?? Enumerable.Empty<BilliardClub.Web.Models.ServiceItem>())
+        {
+            <tr>
+                <td>
+                    @if (!string.IsNullOrEmpty(item.ImageUrl))
+                    {
+                        <img src="@item.ImageUrl" style="width:60px;height:60px;object-fit:cover;" />
+                    }
+                </td>
+                <td>@item.ServiceName</td>
+                <td>@item.Price.ToString("N0")</td>
+                <td>@item.Unit</td>
+                <td>@(item.IsActive ? "Có" : "Không")</td>
+                <td>
+                    <a asp-action="Edit" asp-route-id="@item.ServiceItemId" class="btn btn-sm btn-primary">Sửa</a>
+                    <a asp-action="Delete" asp-route-id="@item.ServiceItemId" class="btn btn-sm btn-danger">Xóa</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

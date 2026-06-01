@@ -1,0 +1,59 @@
+@model BilliardClub.Web.Models.Staff
+@{
+    ViewData["Title"] = "Xóa nhân viên";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var initials = string.IsNullOrWhiteSpace(Model.FullName)
+        ? "NV"
+        : string.Concat(Model.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(s => s[0]).Take(2)).ToUpper();
+}
+
+<style>
+    .delete-shell { max-width: 900px; margin: 0 auto; }
+    .delete-card { border: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 18px 50px rgba(15, 23, 42, .08); }
+    .delete-hero { background: linear-gradient(135deg, #7f1d1d, #b91c1c); color: #fff; padding: 1.5rem; }
+    .delete-hero h2 { margin: 0; font-weight: 800; }
+    .delete-body { background: #fff; padding: 1.5rem; }
+    .staff-chip { width: 120px; height: 120px; border-radius: 50%; display:flex; align-items:center; justify-content:center; background: linear-gradient(135deg,#fde8e8,#f8caca); color:#991b1b; font-size: 2rem; font-weight: 800; overflow:hidden; }
+    .staff-chip img { width:100%; height:100%; object-fit:cover; }
+</style>
+
+<div class="delete-shell py-3 py-lg-4">
+    <div class="delete-card">
+        <div class="delete-hero">
+            <h2>Xóa nhân viên</h2>
+            <p class="mb-0">Bạn nên kiểm tra lại thông tin trước khi xác nhận xóa.</p>
+        </div>
+        <div class="delete-body">
+            <div class="row g-4 align-items-center">
+                <div class="col-md-3 text-center">
+                    <div class="staff-chip mx-auto">
+                        @if (!string.IsNullOrEmpty(Model.ImageUrl))
+                        {
+                            <img src="@Model.ImageUrl" alt="Avatar" />
+                        }
+                        else
+                        {
+                            <span>@initials</span>
+                        }
+                    </div>
+                </div>
+                <div class="col-md-9">
+                    <h4 class="mb-2">@Model.FullName</h4>
+                    <div class="text-muted mb-3">Nhân viên sẽ bị xoá khỏi hệ thống và ảnh đại diện cũng sẽ bị gỡ khỏi thư mục uploads nếu có.</div>
+                    <div class="row g-2 mb-4">
+                        <div class="col-md-6"><strong>SĐT:</strong> @Model.Phone</div>
+                        <div class="col-md-6"><strong>Chức vụ:</strong> @Model.Position</div>
+                        <div class="col-md-6"><strong>Lương:</strong> @Model.Salary.ToString("N0") VND</div>
+                        <div class="col-md-6"><strong>Trạng thái:</strong> @(Model.IsActive ? "Đang làm" : "Nghỉ")</div>
+                    </div>
+
+                    <form asp-action="Delete" asp-route-id="@Model.StaffId" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-danger">Xác nhận xóa</button>
+                        <a asp-action="Index" class="btn btn-outline-secondary ms-2">Hủy</a>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

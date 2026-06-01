@@ -1,0 +1,125 @@
+﻿@model BilliardClub.Web.Models.Order
+@{
+    ViewData["Title"] = "Hóa đơn";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start mb-4">
+            <div>
+                <h2 class="fw-bold mb-1">Hóa đơn #@Model.OrderId</h2>
+                <div class="text-muted">
+                    @DateTime.Now.ToString("dd/MM/yyyy HH:mm")
+                </div>
+            </div>
+            <div>
+                <span class="badge bg-success fs-6">@Model.Status</span>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="p-3 border rounded-3 bg-light">
+                    <div class="text-muted small">Khách hàng</div>
+                    <div class="fw-semibold">@Model.Customer?.FullName</div>
+                    <div>@Model.Customer?.Email</div>
+                    <div>@Model.Customer?.Phone</div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="p-3 border rounded-3 bg-light">
+                    <div class="text-muted small">Bàn</div>
+                    <div class="fw-semibold">@Model.PoolTable?.TableName</div>
+                    <div>Giá giờ: @Model.PoolTable?.HourlyRate.ToString("N0") đ</div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="p-3 border rounded-3 bg-light">
+                    <div class="text-muted small">Nhân viên</div>
+                    <div class="fw-semibold">@Model.Staff?.FullName</div>
+                    <div>@Model.CheckInTime.ToString("dd/MM/yyyy HH:mm")</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive mb-4">
+            <table class="table table-bordered align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Dịch vụ</th>
+                        <th class="text-center">SL</th>
+                        <th class="text-end">Đơn giá</th>
+                        <th class="text-end">Thành tiền</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.OrderDetails != null && Model.OrderDetails.Any())
+                    {
+                        foreach (var item in Model.OrderDetails)
+                        {
+                            <tr>
+                                <td>@item.ServiceItem?.ServiceName</td>
+                                <td class="text-center">@item.Quantity</td>
+                                <td class="text-end">@item.UnitPrice.ToString("N0") đ</td>
+                                <td class="text-end">@item.Amount.ToString("N0") đ</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center text-muted">Chưa có dịch vụ nào</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="row justify-content-end">
+            <div class="col-md-5">
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Tiền bàn</span>
+                        <strong>@Model.TableFee.ToString("N0") đ</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Tiền dịch vụ</span>
+                        <strong>@Model.ServiceFee.ToString("N0") đ</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Giảm giá</span>
+                        <strong>@Model.Discount.ToString("N0") đ</strong>
+                    </div>
+                    <hr />
+                    <div class="d-flex justify-content-between fs-5 fw-bold">
+                        <span>Tổng cộng</span>
+                        <span>@Model.FinalAmount.ToString("N0") đ</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+            <a asp-action="Index" class="btn btn-secondary">Quay lại</a>
+            <form asp-action="ReleaseTable" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="orderId" value="@Model.OrderId" />
+                <button type="submit" class="btn btn-success">Thanh toán / Trả bàn</button>
+                <button type="submit" name="print" value="true" class="btn btn-outline-success">Thanh toán &amp; In hóa đơn</button>
+            </form>
+        </div>
+
+@if (ViewBag.Print == true)
+{
+    <script>
+        // Auto-open print dialog when invoice is shown with print flag
+        window.addEventListener('load', function () {
+            setTimeout(function () { window.print(); }, 300);
+        });
+    </script>
+}
+    </div>
+</div>

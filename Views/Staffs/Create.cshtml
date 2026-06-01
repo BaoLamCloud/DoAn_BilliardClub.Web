@@ -1,0 +1,92 @@
+@model BilliardClub.Web.Models.Staff
+@{
+    ViewData["Title"] = "Thêm nhân viên";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<style>
+    .staff-form-shell { max-width: 1100px; margin: 0 auto; }
+    .staff-form-card { border: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 18px 50px rgba(15, 23, 42, .08); }
+    .staff-form-hero { background: linear-gradient(135deg, #1f5f45, #2e7d57); color: #fff; padding: 1.5rem; }
+    .staff-form-hero h2 { margin: 0; font-weight: 800; }
+    .staff-form-hero p { margin: .35rem 0 0; opacity: .9; }
+    .staff-form-body { padding: 1.5rem; background: #fff; }
+    .avatar-box { width: 160px; height: 160px; border-radius: 50%; background: linear-gradient(135deg,#e5fbf0,#cdeedc); display:flex; align-items:center; justify-content:center; color:#165c3d; font-size: 3rem; font-weight: 800; overflow:hidden; box-shadow: 0 10px 24px rgba(22,92,61,.08); }
+    .avatar-box img { width:100%; height:100%; object-fit:cover; }
+    .muted-help { color: #6b7280; font-size: .9rem; }
+    .btn-save { min-width: 120px; }
+    .field-label { font-weight: 600; margin-bottom: .35rem; }
+</style>
+
+<div class="staff-form-shell py-3 py-lg-4">
+    <div class="staff-form-card">
+        <div class="staff-form-hero">
+            <h2>Thêm nhân viên</h2>
+            <p>Nhập thông tin cơ bản, ảnh đại diện và trạng thái làm việc.</p>
+        </div>
+        <div class="staff-form-body">
+            <form asp-action="Create" method="post" enctype="multipart/form-data" class="row g-4">
+                @Html.AntiForgeryToken()
+                <div class="col-lg-3 text-center">
+                    <div class="avatar-box mx-auto mb-3" id="previewCreate">NV</div>
+                    <label class="btn btn-outline-secondary w-100 mb-2">
+                        Chọn ảnh
+                        <input type="file" name="avatar" class="d-none" accept="image/*" id="avatarCreate" />
+                    </label>
+                    <div class="muted-help">Ảnh sẽ được lưu tự động vào thư mục uploads/staffs.</div>
+                </div>
+
+                <div class="col-lg-9">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="field-label">Họ và tên</label>
+                            <input asp-for="FullName" class="form-control form-control-lg" placeholder="Nguyễn Văn A" />
+                            <span asp-validation-for="FullName" class="text-danger"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="field-label">Số điện thoại</label>
+                            <input asp-for="Phone" class="form-control form-control-lg" placeholder="0909123123" />
+                            <span asp-validation-for="Phone" class="text-danger"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="field-label">Chức vụ</label>
+                            <input asp-for="Position" class="form-control" placeholder="Ví dụ: Thu ngân" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="field-label">Lương</label>
+                            <div class="input-group">
+                                <input asp-for="Salary" class="form-control text-end" placeholder="0" />
+                                <span class="input-group-text">VND</span>
+                            </div>
+                        </div>
+                        <div class="col-12 d-flex align-items-center gap-3 pt-2">
+                            <input asp-for="IsActive" type="checkbox" class="form-check-input" id="isActiveCreate" />
+                            <label class="form-check-label fw-semibold" for="isActiveCreate">Đang làm việc</label>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2 justify-content-end mt-4">
+                        <a asp-action="Index" class="btn btn-outline-secondary">Quay lại</a>
+                        <button type="submit" class="btn btn-primary btn-save">Lưu</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('avatarCreate')?.addEventListener('change', function () {
+        const file = this.files && this.files[0];
+        const out = document.getElementById('previewCreate');
+        if (!out) return;
+        out.innerHTML = '';
+        if (!file) {
+            out.textContent = 'NV';
+            return;
+        }
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(file);
+        out.appendChild(img);
+    });
+</script>

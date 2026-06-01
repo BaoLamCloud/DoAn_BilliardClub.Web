@@ -1,0 +1,18 @@
+﻿@model BilliardClub.Web.Models.Order
+
+<h2>Thanh toán Order</h2>
+
+<p><strong>Khách hàng:</strong> @Model.Customer?.FullName</p>
+<p><strong>Bàn:</strong> @Model.PoolTable?.TableName</p>
+<p><strong>Giờ vào:</strong> @Model.CheckInTime.ToString("dd/MM/yyyy HH:mm")</p>
+
+<p><strong>Số giờ:</strong> @ViewBag.Hours</p>
+<p><strong>Tiền bàn:</strong> @Convert.ToDecimal(ViewBag.TableFee).ToString("N0")</p>
+<p><strong>Tiền dịch vụ:</strong> @Convert.ToDecimal(ViewBag.ServiceFee).ToString("N0")</p>
+<p><strong>Tổng tiền:</strong> @Convert.ToDecimal(ViewBag.FinalAmount).ToString("N0")</p>
+
+<form asp-action="CheckoutConfirmed" method="post">
+    <input type="hidden" name="id" value="@Model.OrderId" />
+    <button type="submit" class="btn btn-success">Xác nhận thanh toán</button>
+    <a asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-secondary">Quay lại</a>
+</form>

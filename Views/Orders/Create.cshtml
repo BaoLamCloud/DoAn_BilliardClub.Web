@@ -1,0 +1,24 @@
+﻿@model BilliardClub.Web.ViewModels.CreateOrderViewModel
+
+<h2>Tạo Order mới</h2>
+
+<form asp-action="Create" method="post">
+    <div class="mb-3">
+        <label>Khách hàng</label>
+        <select asp-for="CustomerId" asp-items="Model.Customers" class="form-control">
+            <option value="">-- Chọn khách hàng --</option>
+        </select>
+        <span asp-validation-for="CustomerId" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label>Bàn trống</label>
+        <select asp-for="PoolTableId" asp-items="Model.PoolTables" class="form-control">
+            <option value="">-- Chọn bàn --</option>
+        </select>
+        <span asp-validation-for="PoolTableId" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Tạo Order</button>
+    <a asp-action="Index" class="btn btn-secondary">Quay lại</a>
+</form>

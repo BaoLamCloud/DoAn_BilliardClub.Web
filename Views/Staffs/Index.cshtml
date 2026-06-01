@@ -1,0 +1,318 @@
+﻿@model IEnumerable<BilliardClub.Web.Models.Staff>
+@using System.Globalization
+@{
+    ViewData["Title"] = "Nhân viên";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<style>
+    .staff-page { max-width: 1500px; margin: 0 auto; }
+    .staff-page-hero { background: linear-gradient(135deg, #214f40, #2e6f57); color: #fff; border-radius: 18px; padding: 1.25rem 1.5rem; box-shadow: 0 16px 40px rgba(33,79,64,.18); }
+    .staff-page-hero h1 { margin: 0; font-weight: 800; letter-spacing: -.02em; }
+    .staff-page-hero p { margin: .35rem 0 0; opacity: .9; }
+    .staff-search { min-width: 320px; }
+    .staff-toolbar { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+    .staff-count { background: rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.18); border-radius:999px; padding:.5rem .9rem; font-weight:700; }
+    /* Fixed 3-column layout on desktop, responsive down to 2/1 columns */
+    .staff-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.5rem; align-items: start; }
+    @@media (max-width: 1200px) { .staff-grid { grid-template-columns: repeat(2,1fr); } }
+    @@media (max-width: 700px) { .staff-grid { grid-template-columns: 1fr; } }
+    .staff-card { background: linear-gradient(180deg,#ffffff,#fafbfc); border-radius: 16px; padding: 1.25rem; box-shadow: 0 12px 28px rgba(17, 24, 39, 0.07); display:flex; gap:1rem; align-items:stretch; min-height:250px; position:relative; border: 1px solid rgba(15, 23, 42, .05); }
+    .staff-card:hover { transform: translateY(-2px); box-shadow: 0 18px 36px rgba(17, 24, 39, 0.10); transition: .18s ease; }
+    .staff-card.is-editing { border-color: rgba(46, 125, 87, .45); box-shadow: 0 0 0 4px rgba(46, 125, 87, .12), 0 18px 36px rgba(17, 24, 39, 0.12); transform: translateY(-2px); }
+    .staff-avatar { width:88px; height:88px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-weight:800; color:#fff; font-size:22px; flex:0 0 88px; }
+    .staff-meta { flex:1; display:flex; flex-direction:column; justify-content:space-between; min-width:0; }
+    .staff-name { font-weight:800; font-size:1.08rem; color:#111827; }
+    .staff-pos { color:#6b7280; font-size:.9rem }
+    .staff-actions { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+    .badge-status { padding:.35rem .65rem; border-radius:999px; font-weight:700; font-size:.82rem; }
+    .badge-active { background:#e6fbf0; color:#1f7a45 }
+    .badge-inactive { background:#fff6ef; color:#b85b18 }
+    @@media (max-width:480px){ .staff-card{ flex-direction:column; align-items:flex-start } .staff-actions{ width:100%; justify-content:space-between } }
+    .staff-salary { flex:0 0 120px; text-align:right; }
+    .staff-summary { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+    .staff-footer { margin-top: .85rem; display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+    .staff-phone { color:#4b5563; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .staff-modal .modal-content { border-radius: 18px; overflow: hidden; border:0; box-shadow: 0 22px 60px rgba(15, 23, 42, .18); }
+    .staff-modal .modal-header { background: linear-gradient(135deg, #214f40, #2e6f57); color:#fff; }
+    .staff-modal .btn-close { filter: invert(1) grayscale(100%); opacity:.95; }
+    .staff-modal .modal-body { padding: 1.5rem; }
+    .avatar-preview { width:136px; height:136px; border-radius:50%; background:linear-gradient(135deg,#dff8ee,#c2efd8); display:flex; align-items:center; justify-content:center; font-weight:800; color:#135c37; font-size:40px; overflow:hidden; box-shadow: 0 6px 18px rgba(19,92,55,0.08); border: 4px solid rgba(255,255,255,.8); }
+    .avatar-preview img { width:100%; height:100%; object-fit:cover; }
+    .avatar-preview .avatar-fallback { width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#dff8ee,#c2efd8); color:#135c37; font-weight:800; font-size:40px; }
+    .form-label-small { font-size:0.9rem; color:var(--muted); }
+    .modal-save-btn { min-width:88px; }
+</style>
+
+<div class="staff-page py-3 py-lg-4">
+    <div class="staff-page-hero mb-4">
+        <div class="d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3">
+            <div>
+                <h1>Nhân viên</h1>
+                <p>Danh sách nhân viên - quản lý thông tin, ca làm và trạng thái làm việc.</p>
+            </div>
+            <div class="staff-toolbar">
+                <div class="staff-count">@Model.Count() nhân viên</div>
+                <form method="get" class="d-flex staff-search">
+                    <input type="text" name="searchString" value="@((string)ViewContext.HttpContext.Request.Query["searchString"])" class="form-control" placeholder="Tìm tên hoặc số điện thoại..." />
+                    <button type="submit" class="btn btn-light ms-2">Tìm</button>
+                </form>
+                <button id="btnAddStaff" type="button" class="btn btn-warning fw-semibold">Thêm nhân viên</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="staff-grid">
+    @foreach(var item in Model)
+    {
+        var initials = string.Concat((item.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(s => s[0])).ToUpper();
+        var bg = (item.IsActive ? "#198754" : "#ff8c00");
+        <div class="staff-card" data-id="@item.StaffId">
+            <div>
+                @if (!string.IsNullOrEmpty(item.ImageUrl))
+                {
+                    <img src="@item.ImageUrl" class="staff-avatar" style="object-fit:cover" />
+                }
+                else
+                {
+                    <div class="staff-avatar" style="background:@bg">@initials</div>
+                }
+            </div>
+            <div class="staff-meta">
+                <div class="staff-summary">
+                    <div>
+                        <div class="staff-name">@item.FullName</div>
+                        <div class="staff-pos">@((item.Position ?? "Nhân viên"))</div>
+                    </div>
+                    <div class="staff-salary text-end d-none d-sm-block">
+                        <div class="text-muted small">Lương</div>
+                        <div class="fw-bold">@item.Salary.ToString("N0", new CultureInfo("vi-VN")) VND</div>
+                    </div>
+                </div>
+                <div class="staff-footer">
+                    <div class="staff-phone">@item.Phone</div>
+                    <div class="staff-actions">
+                        <span class="badge-status @(item.IsActive ? "badge-active" : "badge-inactive")">@(item.IsActive ? "Đang làm" : "Nghỉ")</span>
+                        <button type="button"
+                            data-id="@item.StaffId"
+                                data-full-name="@System.Net.WebUtility.HtmlEncode(item.FullName ?? string.Empty)"
+                                data-phone="@System.Net.WebUtility.HtmlEncode(item.Phone ?? string.Empty)"
+                                data-position="@System.Net.WebUtility.HtmlEncode(item.Position ?? string.Empty)"
+                            data-salary="@item.Salary"
+                            data-is-active="@(item.IsActive ? "true" : "false")"
+                                data-image-url="@System.Net.WebUtility.HtmlEncode(item.ImageUrl ?? string.Empty)"
+                            class="btn btn-sm btn-outline-primary btn-edit">Sửa</button>
+                        <button type="button" data-id="@item.StaffId" class="btn btn-sm btn-outline-danger btn-delete">Xóa</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    </div>
+</div>
+
+<!-- Staff modal -->
+<div class="modal fade staff-modal" id="staffModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header border-0">
+                <h5 class="modal-title" id="staffModalTitle">Thêm / Sửa nhân viên</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="staffForm" method="post" enctype="multipart/form-data">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" id="staffIdHidden" name="StaffId" value="0" />
+                        <div class="row gx-4">
+                                <div class="col-md-4 d-flex flex-column align-items-center">
+                                        <div class="avatar-preview mb-3" id="currentAvatar">NV</div>
+                                        <label class="btn btn-outline-secondary btn-sm w-100">
+                                                Chọn ảnh <input id="avatarInput" name="avatar" type="file" accept="image/*" hidden>
+                                        </label>
+                                        <small class="form-label-small mt-2">Kích thước đề xuất 400x400, JPG/PNG</small>
+                                </div>
+                                <div class="col-md-8">
+                                        <div class="row">
+                                                <div class="col-md-6 mb-3">
+                                                        <label class="form-label">Họ và tên</label>
+                                                        <input id="fullName" name="FullName" class="form-control form-control-lg" placeholder="Nguyễn Văn A" />
+                                                </div>
+                                                <div class="col-md-6 mb-3">
+                                                        <label class="form-label">Số điện thoại</label>
+                                                        <input id="phone" name="Phone" class="form-control" placeholder="0909123123" />
+                                                </div>
+                                                <div class="col-md-6 mb-3">
+                                                        <label class="form-label">Chức vụ</label>
+                                                        <input id="position" name="Position" class="form-control" placeholder="Ví dụ: Thu ngân" />
+                                                </div>
+                                                <div class="col-md-6 mb-3">
+                                                        <label class="form-label">Lương</label>
+                                                        <div class="input-group">
+                                                                <input id="salary" name="Salary" type="number" class="form-control text-end" placeholder="0" />
+                                                                <span class="input-group-text">VND</span>
+                                                        </div>
+                                                </div>
+                                                <div class="col-12 mb-2">
+                                                    <div class="form-check form-switch">
+                                                        <input type="hidden" name="IsActive" value="false" />
+                                                        <input id="isActive" name="IsActive" type="checkbox" value="true" class="form-check-input" checked />
+                                                        <label class="form-check-label ms-2" for="isActive">Đang làm việc</label>
+                                                    </div>
+                                                </div>
+                                        </div>
+                                </div>
+                        </div>
+                </form>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary modal-save-btn" id="saveStaffBtn" onclick="document.getElementById('staffForm').dispatchEvent(new Event('submit',{cancelable:true}))">Lưu</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function(){
+        const staffModalElement = document.getElementById('staffModal');
+        const staffModal = new bootstrap.Modal(staffModalElement);
+        let highlightedCard = null;
+
+        function clearHighlightedCard(){
+            if (highlightedCard) highlightedCard.classList.remove('is-editing');
+            highlightedCard = null;
+        }
+
+        function setHighlightedCard(card){
+            clearHighlightedCard();
+            if (card) {
+                card.classList.add('is-editing');
+                highlightedCard = card;
+            }
+        }
+
+        function getInitials(fullName){
+            return (fullName || '').split(' ').filter(Boolean).map(s => s[0]).join('').toUpperCase() || 'NV';
+        }
+
+        function renderAvatarPreview(imageUrl, fullName, isActive){
+            const initials = getInitials(fullName);
+            if (imageUrl) {
+                return `<img src="${imageUrl}" alt="Avatar" />`;
+            }
+            const accent = isActive ? '#198754' : '#ff8c00';
+            return `<div class="avatar-fallback" style="background:linear-gradient(135deg, rgba(223,248,238,.95), rgba(194,239,216,.95)); color:${accent};">${escapeHtml(initials)}</div>`;
+        }
+
+        document.getElementById('btnAddStaff').addEventListener('click', function(){
+            clearHighlightedCard();
+            document.getElementById('staffForm').action = '/Staffs/Create';
+            document.getElementById('staffModalTitle').innerText = 'Thêm nhân viên';
+            document.getElementById('staffIdHidden').value = '';
+            document.getElementById('fullName').value = '';
+            document.getElementById('phone').value = '';
+            document.getElementById('position').value = '';
+            document.getElementById('salary').value = '';
+            document.getElementById('isActive').checked = true;
+            document.getElementById('currentAvatar').innerHTML = renderAvatarPreview('', '', true);
+            staffModal.show();
+        });
+
+        function escapeHtml(s){ return (s+'').replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]; }); }
+
+        document.addEventListener('click', async function(e){
+            const t = e.target;
+            if (t.matches('.btn-edit')){
+                const id = t.getAttribute('data-id');
+                const card = t.closest('.staff-card');
+                if (card) {
+                    setHighlightedCard(card);
+                    document.getElementById('staffForm').action = '/Staffs/Edit?id=' + id;
+                    document.getElementById('staffModalTitle').innerText = 'Sửa nhân viên';
+                    document.getElementById('staffIdHidden').value = id || '';
+                    document.getElementById('fullName').value = t.getAttribute('data-full-name') || '';
+                    document.getElementById('phone').value = t.getAttribute('data-phone') || '';
+                    document.getElementById('position').value = t.getAttribute('data-position') || '';
+                    document.getElementById('salary').value = t.getAttribute('data-salary') || '';
+                    document.getElementById('isActive').checked = (t.getAttribute('data-is-active') || '').toLowerCase() === 'true';
+                    const imageUrl = t.getAttribute('data-image-url') || '';
+                    const fullName = t.getAttribute('data-full-name') || '';
+                    const isActive = (t.getAttribute('data-is-active') || '').toLowerCase() === 'true';
+                    document.getElementById('currentAvatar').innerHTML = renderAvatarPreview(imageUrl, fullName, isActive);
+                    staffModal.show();
+                }
+            }
+            if (t.matches('.btn-delete')){
+                if (!confirm('Xác nhận xóa nhân viên này?')) return;
+                const id = t.getAttribute('data-id');
+                const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+                const fd = new FormData(); if (tokenInput) fd.append('__RequestVerificationToken', tokenInput.value);
+                try{
+                    const res = await fetch('/Staffs/Delete?id=' + encodeURIComponent(id), { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (!res.ok) throw new Error('delete failed');
+                    const data = await res.json();
+                    if (data && data.success){
+                        const card = document.querySelector('.staff-card[data-id="' + id + '"]'); if (card) card.remove();
+                    } else alert('Xóa thất bại');
+                } catch (err){ alert('Lỗi khi xóa'); }
+            }
+        });
+
+        document.getElementById('staffForm').addEventListener('submit', async function(e){
+            e.preventDefault();
+            const form = e.currentTarget;
+            const action = form.action;
+            const fd = new FormData(form);
+            const activeToggle = document.getElementById('isActive');
+            if (activeToggle) fd.set('IsActive', activeToggle.checked ? 'true' : 'false');
+            try {
+                const res = await fetch(action, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!res.ok) {
+                    // try parse JSON error details
+                    let errObj = null;
+                    try { errObj = await res.json(); } catch(_) {}
+                    if (errObj && errObj.errors) {
+                        const msgs = Object.values(errObj.errors).flat().join('\n');
+                        return alert('Lưu thất bại:\n' + msgs);
+                    }
+                    const txt = await res.text();
+                    return alert('Lưu thất bại: ' + res.status + '\n' + txt);
+                }
+                const data = await res.json(); if (!data || !data.success) return alert('Lưu thất bại');
+                const staff = data.staff;
+                const cardHtml = buildStaffCardHtml(staff);
+                const grid = document.querySelector('.staff-grid');
+                const existing = grid.querySelector('.staff-card[data-id="' + staff.staffId + '"]');
+                if (existing) existing.outerHTML = cardHtml; else grid.insertAdjacentHTML('afterbegin', cardHtml);
+                clearHighlightedCard();
+                staffModal.hide();
+            } catch (err) { console.error(err); alert('Lỗi khi lưu nhân viên'); }
+        });
+
+        function buildStaffCardHtml(staff){
+            const initials = (staff.fullName || '').split(' ').filter(Boolean).map(s=>s[0]).join('').toUpperCase();
+            const isActive = staff.isActive === true || staff.isActive === 'True';
+            const bg = isActive ? '#198754' : '#ff8c00';
+            const img = staff.imageUrl ? `<img src="${staff.imageUrl}" class="staff-avatar" style="object-fit:cover" />` : `<div class="staff-avatar" style="background:${bg}">${initials}</div>`;
+            const salary = (staff.salary || 0).toLocaleString('vi-VN');
+            return `\n<div class="staff-card" data-id="${staff.staffId}">\n  <div>${img}</div>\n  <div class="staff-meta">\n    <div class="staff-summary">\n      <div>\n        <div class="staff-name">${escapeHtml(staff.fullName || '')}</div>\n        <div class="staff-pos">${escapeHtml(staff.position || 'Nhân viên')}</div>\n      </div>\n      <div class="staff-salary text-end d-none d-sm-block">\n        <div class="text-muted small">Lương</div>\n        <div class="fw-bold">${salary} VND</div>\n      </div>\n    </div>\n    <div class="staff-footer">\n      <div class="staff-phone">${escapeHtml(staff.phone || '')}</div>\n      <div class="staff-actions">\n        <span class="badge-status ${isActive ? 'badge-active' : 'badge-inactive'}">${isActive ? 'Đang làm' : 'Nghỉ'}</span>\n        <button type="button" data-id="${staff.staffId}" class="btn btn-sm btn-outline-primary btn-edit">Sửa</button>\n        <button type="button" data-id="${staff.staffId}" class="btn btn-sm btn-outline-danger btn-delete">Xóa</button>\n      </div>\n    </div>\n  </div>\n</div>`;
+        }
+
+        function escapeHtml(s){ return (s+'').replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]; }); }
+
+        document.getElementById('avatarInput')?.addEventListener('change', function(){
+            const file = this.files && this.files[0];
+            const out = document.getElementById('currentAvatar');
+            if (!out) return;
+            if (!file) {
+                out.innerHTML = renderAvatarPreview('', document.getElementById('fullName').value, document.getElementById('isActive').checked);
+                return;
+            }
+            out.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Avatar" />`;
+        });
+
+        staffModalElement.addEventListener('hidden.bs.modal', clearHighlightedCard);
+    })();
+</script>
+}

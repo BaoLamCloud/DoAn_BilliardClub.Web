@@ -1,0 +1,23 @@
+﻿@model BilliardClub.Web.ViewModels.AddServiceViewModel
+
+<h2>Thêm dịch vụ vào Order</h2>
+
+<form asp-action="AddService" method="post">
+    <input type="hidden" asp-for="OrderId" />
+
+    <div class="mb-3">
+        <label>Dịch vụ</label>
+        <select asp-for="ServiceItemId" asp-items="Model.Services" class="form-control">
+            <option value="">-- Chọn dịch vụ --</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label>Số lượng</label>
+        <input asp-for="Quantity" class="form-control" />
+        <span asp-validation-for="Quantity" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Thêm</button>
+    <a asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-secondary">Quay lại</a>
+</form>

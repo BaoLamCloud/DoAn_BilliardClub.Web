@@ -1,0 +1,38 @@
+﻿@model IEnumerable<BilliardClub.Web.Models.ServiceItem>
+
+<h2>Danh sách dịch vụ</h2>
+
+<form method="get" class="mb-3">
+    <input type="text" name="searchString" class="form-control" placeholder="Tìm theo tên dịch vụ..." />
+</form>
+
+<p>
+    <a asp-action="Create" class="btn btn-success">Thêm dịch vụ</a>
+</p>
+
+<table class="table table-bordered">
+    <thead>
+        <tr>
+            <th>Tên dịch vụ</th>
+            <th>Giá</th>
+            <th>Đơn vị</th>
+            <th>Trạng thái</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td>@item.ServiceName</td>
+                <td>@item.Price.ToString("N0")</td>
+                <td>@item.Unit</td>
+                <td>@(item.IsActive ? "Đang bán" : "Ngừng bán")</td>
+                <td>
+                    <a asp-action="Edit" asp-route-id="@item.ServiceItemId">Sửa</a> |
+                    <a asp-action="Delete" asp-route-id="@item.ServiceItemId">Xóa</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

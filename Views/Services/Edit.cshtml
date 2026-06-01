@@ -1,0 +1,49 @@
+@model BilliardClub.Web.Models.ServiceItem
+
+<h2>Chỉnh sửa dịch vụ</h2>
+
+<form asp-action="Edit" method="post" enctype="multipart/form-data">
+    <input type="hidden" asp-for="ServiceItemId" />
+
+    <div class="form-group mb-3">
+        <label>Tên dịch vụ</label>
+        <input asp-for="ServiceName" class="form-control" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label>Đơn giá</label>
+        <input asp-for="Price" class="form-control" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label>Đơn vị</label>
+        <input asp-for="Unit" class="form-control" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label>
+            <input asp-for="IsActive" /> Hoạt động
+        </label>
+    </div>
+
+    <div class="form-group mb-3">
+        <label>Loại</label>
+        <select asp-for="Category" class="form-control">
+            <option value="Drink" selected="@(Model.Category=="Drink")">Đồ uống</option>
+            <option value="Food" selected="@(Model.Category=="Food")">Đồ ăn</option>
+        </select>
+    </div>
+
+    <div class="form-group mb-3">
+        <label>Ảnh hiện tại</label>
+        @if (!string.IsNullOrEmpty(Model.ImageUrl))
+        {
+            <div><img src="@Model.ImageUrl" style="max-width:150px;display:block;" /></div>
+        }
+        <label class="mt-2">Thay ảnh (tùy chọn)</label>
+        <input type="file" name="image" accept="image/*" class="form-control" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Lưu</button>
+    <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+</form>

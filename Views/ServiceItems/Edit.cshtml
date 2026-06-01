@@ -1,0 +1,38 @@
+﻿@model BilliardClub.Web.Models.ServiceItem
+
+<h2>Sửa dịch vụ</h2>
+
+<form asp-action="Edit" method="post">
+    <input type="hidden" asp-for="ServiceItemId" />
+
+    <div class="mb-3">
+        <label>Tên dịch vụ</label>
+        <input asp-for="ServiceName" class="form-control" />
+        <span asp-validation-for="ServiceName" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label>Giá</label>
+        <input asp-for="Price" class="form-control" />
+        <span asp-validation-for="Price" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label>Đơn vị</label>
+        <input asp-for="Unit" class="form-control" />
+    </div>
+
+    <div class="mb-3">
+        <label>Ảnh món (URL)</label>
+        <input asp-for="ImageUrl" class="form-control" placeholder="https://..." />
+        <small class="text-muted">Dán link ảnh trực tiếp để hiển thị trên Menu.</small>
+    </div>
+
+    <div class="mb-3 form-check">
+        <input asp-for="IsActive" class="form-check-input" />
+        <label class="form-check-label">Đang bán</label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Cập nhật</button>
+    <a asp-action="Index" class="btn btn-secondary">Quay lại</a>
+</form>

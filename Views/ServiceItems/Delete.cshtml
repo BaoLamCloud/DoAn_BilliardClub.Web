@@ -1,0 +1,18 @@
+﻿@model BilliardClub.Web.Models.ServiceItem
+
+<h2>Xóa dịch vụ</h2>
+
+<h4>Bạn có chắc muốn xóa dịch vụ này không?</h4>
+
+<div>
+    <p><strong>Tên:</strong> @Model.ServiceName</p>
+    <p><strong>Giá:</strong> @Model.Price.ToString("N0")</p>
+    <p><strong>Đơn vị:</strong> @Model.Unit</p>
+    <p><strong>Trạng thái:</strong> @(Model.IsActive ? "Đang bán" : "Ngừng bán")</p>
+</div>
+
+<form asp-action="Delete" method="post">
+    <input type="hidden" asp-for="ServiceItemId" />
+    <button type="submit" class="btn btn-danger">Xóa</button>
+    <a asp-action="Index" class="btn btn-secondary">Quay lại</a>
+</form>

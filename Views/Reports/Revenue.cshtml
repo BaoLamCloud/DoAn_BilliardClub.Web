@@ -1,0 +1,130 @@
+﻿@model BilliardClub.Web.ViewModels.RevenueViewModel
+
+<style>
+    .revenue-hero { background: linear-gradient(90deg,#ffffff 0%,#f7faf7 100%); padding:20px; border-radius:8px; }
+    .stat-card { border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,0.04); }
+    .stat-value { font-size:1.8rem; font-weight:700; }
+    .chart-card { padding:18px; border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,0.04); }
+    .controls { gap:8px; display:flex; align-items:center; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Thống kê doanh thu</h2>
+    <div class="controls">
+        <label class="mb-0 me-2">Chu kỳ:</label>
+        <select id="period" class="form-select form-select-sm me-2" style="width:140px;">
+            <option value="day">Theo ngày (trong tháng)</option>
+            <option value="month" selected>Theo tháng (năm)</option>
+            <option value="year">Theo năm</option>
+        </select>
+
+        <input id="year" type="number" class="form-control form-control-sm me-2" style="width:100px;" value="@DateTime.Now.Year" />
+        <select id="month" class="form-select form-select-sm me-2" style="width:120px; display:none;">
+            @{ for (int m=1;m<=12;m++) { <option value="@m">@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(m)</option>; } }
+        </select>
+
+        <button id="updateBtn" class="btn btn-primary btn-sm">Cập nhật</button>
+    </div>
+</div>
+
+<div class="revenue-hero mb-4">
+    <div class="row g-3">
+        <div class="col-md-3">
+            <div class="p-3 stat-card">
+                <div class="text-muted">Tổng order đã thanh toán</div>
+                <div class="stat-value">@Model.TotalOrders</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="p-3 stat-card">
+                <div class="text-muted">Tổng tiền bàn</div>
+                <div class="stat-value">@Model.TotalTableFee.ToString("N0")</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="p-3 stat-card">
+                <div class="text-muted">Tổng tiền dịch vụ</div>
+                <div class="stat-value">@Model.TotalServiceFee.ToString("N0")</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="p-3 stat-card bg-white">
+                <div class="text-muted">Tổng doanh thu</div>
+                <div class="stat-value text-success">@Model.TotalRevenue.ToString("N0")</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8 mb-4">
+        <div class="chart-card bg-white">
+            <canvas id="revenueChart" height="120"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-4 mb-4">
+        <div class="chart-card bg-white">
+            <h5>Chi tiết nhanh</h5>
+            <table class="table table-borderless table-sm mb-0">
+                <tr><td>Tổng order</td><td class="text-end" id="detailOrders">@Model.TotalOrders</td></tr>
+                <tr><td>Tổng tiền bàn</td><td class="text-end" id="detailTable">@Model.TotalTableFee.ToString("N0")</td></tr>
+                <tr><td>Tổng tiền dịch vụ</td><td class="text-end" id="detailService">@Model.TotalServiceFee.ToString("N0")</td></tr>
+                <tr><td><strong>Tổng doanh thu</strong></td><td class="text-end fw-bold text-success" id="detailRevenue">@Model.TotalRevenue.ToString("N0")</td></tr>
+            </table>
+            <hr />
+            <div id="topItems">
+                <h6>Top dịch vụ</h6>
+                <div id="topList">--</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+<script>
+    const ctx = document.getElementById('revenueChart').getContext('2d');
+    let revenueChart = null;
+
+    function formatNumber(n){ return new Intl.NumberFormat('vi-VN').format(n); }
+
+    async function loadData(){
+        const period = document.getElementById('period').value;
+        const year = document.getElementById('year').value;
+        const monthEl = document.getElementById('month');
+        const month = monthEl.style.display === 'none' ? null : monthEl.value;
+        const q = new URLSearchParams({ period, year }); if (month) q.set('month', month);
+        const res = await fetch('/Reports/GetRevenueData?' + q.toString());
+        const json = await res.json();
+        const labels = json.labels;
+        const data = json.data.map(x => Number(x));
+
+        if (revenueChart) revenueChart.destroy();
+        const gradient = ctx.createLinearGradient(0,0,0,300);
+        gradient.addColorStop(0,'rgba(6,95,70,0.40)');
+        gradient.addColorStop(0.6,'rgba(6,95,70,0.18)');
+        gradient.addColorStop(1,'rgba(6,95,70,0.04)');
+
+        revenueChart = new Chart(ctx, {
+            type: 'line',
+            data: { labels, datasets: [{ label: 'Doanh thu', data, fill: true, backgroundColor: gradient, borderColor: '#059669', tension: 0.32, pointRadius:4, pointBackgroundColor:'#fff', pointBorderColor:'#059669' }] },
+            options: {
+                responsive:true,
+                plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => formatNumber(ctx.raw) + ' VND' } } },
+                scales: { y: { ticks: { callback: val => formatNumber(val) } }, x: { grid: { display:false } } },
+                elements: { line: { borderWidth: 3 } }
+            }
+        });
+    }
+
+    document.getElementById('period').addEventListener('change', e => {
+        const v = e.target.value;
+        document.getElementById('month').style.display = v === 'day' ? 'block' : 'none';
+    });
+
+    document.getElementById('updateBtn').addEventListener('click', loadData);
+
+    // initial load
+    loadData();
+</script>
