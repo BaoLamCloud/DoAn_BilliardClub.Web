@@ -1,48 +1,261 @@
 ﻿@model IEnumerable<BilliardClub.Web.Models.Order>
+
 @using BilliardClub.Web.Models
 @using System.Globalization
+@using System.Linq
+
 @{
     ViewData["Title"] = "Menu";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
 
-    var serviceItems = ViewBag.ServiceItems as List<ServiceItem> ?? new List<ServiceItem>();
-    var currentOrderId = ViewBag.CurrentOrderId as int?;
+    // =========================================================
+    // DỮ LIỆU
+    // =========================================================
 
-    var currentOrder = Model?.FirstOrDefault(o => currentOrderId.HasValue && o.OrderId == currentOrderId.Value)
-                       ?? Model?.FirstOrDefault();
+    var serviceItems =
+        ViewBag.ServiceItems as List<ServiceItem>
+        ?? new List<ServiceItem>();
 
-    var currentTable = currentOrder?.PoolTable;
-    var currentDetails = currentOrder?.OrderDetails ?? new List<OrderDetail>();
-    var selectedTableId = ViewBag.SelectedTableId as int?;
-    var selectedTable = (ViewBag.PoolTables as List<PoolTable> ?? new List<PoolTable>())
-        .FirstOrDefault(t => selectedTableId.HasValue && t.PoolTableId == selectedTableId.Value);
+    var poolTables =
+        ViewBag.PoolTables as List<PoolTable>
+        ?? new List<PoolTable>();
 
-    var tableType = currentTable?.TableType ?? "Thường";
-    var hourlyRate = tableType == "VIP" ? 85000m : 65000m;
-    var pricePerMinute = hourlyRate / 60m;
+    var customers =
+        ViewBag.Customers as List<Customer>
+        ?? new List<Customer>();
 
-    var startTime = currentOrder?.CheckInTime;
-    var endTime = currentOrder?.CheckOutTime;
-    var totalAmount = currentOrder?.FinalAmount ?? 0;
-    var currentItemCount = currentDetails.Sum(d => d.Quantity);
+    var currentOrderId =
+        ViewBag.CurrentOrderId as int?;
 
-    var totalMinutes = 0m;
-    if (currentOrder != null)
+    var selectedTableId =
+        ViewBag.SelectedTableId as int?;
+
+    // =========================================================
+    // ORDER HIỆN TẠI
+    // =========================================================
+
+    var currentOrder =
+        currentOrderId.HasValue
+            ? Model?.FirstOrDefault(
+                o => o.OrderId == currentOrderId.Value)
+            : Model?.FirstOrDefault();
+
+    // =========================================================
+    // BÀN HIỆN TẠI
+    // =========================================================
+
+    var currentTable =
+        currentOrder?.PoolTable;
+
+    var selectedTable =
+        selectedTableId.HasValue
+            ? poolTables.FirstOrDefault(
+                t => t.PoolTableId == selectedTableId.Value)
+            : null;
+
+    // =========================================================
+    // CHI TIẾT ORDER
+    // =========================================================
+
+    var currentDetails =
+        currentOrder?.OrderDetails?.ToList()
+        ?? new List<OrderDetail>();
+
+    // =========================================================
+    // TRẠNG THÁI
+    // =========================================================
+
+    var orderStatus =
+        currentOrder?.Status ?? "";
+
+    var isReservation =
+        string.Equals(
+            orderStatus,
+            "Đặt trước",
+            StringComparison.OrdinalIgnoreCase);
+
+    var isPlaying =
+        string.Equals(
+            orderStatus,
+            "Đang sử dụng",
+            StringComparison.OrdinalIgnoreCase)
+        ||
+        string.Equals(
+            orderStatus,
+            "Đang dùng",
+            StringComparison.OrdinalIgnoreCase);
+
+    // =========================================================
+    // LOẠI BÀN
+    // =========================================================
+
+    var tableType =
+        currentTable?.TableType
+        ?? selectedTable?.TableType
+        ?? "Thường";
+
+    // =========================================================
+    // GIÁ BÀN
+    // =========================================================
+
+    var hourlyRate =
+        string.Equals(
+            tableType,
+            "VIP",
+            StringComparison.OrdinalIgnoreCase)
+            ? 85000m
+            : 65000m;
+
+    var pricePerMinute =
+        hourlyRate / 60m;
+
+    // =========================================================
+    // THỜI GIAN BẮT ĐẦU
+    //
+    // Đặt trước:
+    //     Không tính giờ
+    //
+    // Đang sử dụng:
+    //     Tính từ CheckInTime
+    // =========================================================
+
+    DateTime? startTime = null;
+
+    if (isPlaying && currentOrder != null)
     {
-        var endPoint = currentOrder.CheckOutTime ?? DateTime.Now;
-        totalMinutes = (decimal)(endPoint - currentOrder.CheckInTime).TotalMinutes;
-        if (totalMinutes < 0) totalMinutes = 0;
+        if (currentOrder.CheckInTime != null)
+        {
+            startTime =
+                Convert.ToDateTime(
+                    currentOrder.CheckInTime);
+        }
     }
 
-    var tempTableFee = Math.Round(totalMinutes * pricePerMinute, 0);
-    var playedHours = (int)(totalMinutes / 60);
-    var playedRemainMinutes = (int)(totalMinutes % 60);
+    DateTime? endTime = null;
+
+    if (currentOrder?.CheckOutTime != null)
+    {
+        endTime =
+            Convert.ToDateTime(
+                currentOrder.CheckOutTime);
+    }
+
+    // =========================================================
+    // TỔNG SỐ PHÚT
+    // =========================================================
+
+    decimal totalMinutes = 0m;
+
+    if (isPlaying && startTime.HasValue)
+    {
+        var endPoint =
+            endTime ?? DateTime.Now;
+
+        totalMinutes =
+            (decimal)(
+                endPoint - startTime.Value
+            ).TotalMinutes;
+
+        if (totalMinutes < 0)
+        {
+            totalMinutes = 0;
+        }
+    }
+    else if (
+        currentOrder != null
+        &&
+        string.Equals(
+            orderStatus,
+            "Đã thanh toán",
+            StringComparison.OrdinalIgnoreCase)
+        &&
+        startTime.HasValue
+        &&
+        endTime.HasValue)
+    {
+        totalMinutes =
+            (decimal)(
+                endTime.Value - startTime.Value
+            ).TotalMinutes;
+
+        if (totalMinutes < 0)
+        {
+            totalMinutes = 0;
+        }
+    }
+
+    // =========================================================
+    // TIỀN BÀN
+    // =========================================================
+
+    var tableFee =
+        Math.Round(
+            totalMinutes * pricePerMinute,
+            0);
+
+    // Đặt trước thì tiền bàn = 0
+    if (isReservation)
+    {
+        tableFee = 0m;
+    }
+
+    // =========================================================
+    // TIỀN MÓN
+    // =========================================================
+
+    var serviceFee =
+        currentDetails.Sum(
+            d => d.Amount);
+
+    // =========================================================
+    // GIẢM GIÁ
+    // =========================================================
+
+    var discount =
+        currentOrder?.Discount ?? 0m;
+
+    // =========================================================
+    // TỔNG TIỀN
+    // =========================================================
+
+    var currentTotal =
+        tableFee
+        + serviceFee
+        - discount;
+
+    if (currentTotal < 0)
+    {
+        currentTotal = 0;
+    }
+
+    // =========================================================
+    // THỜI GIAN HIỂN THỊ
+    // =========================================================
+
+    var playedHours =
+        (int)(totalMinutes / 60);
+
+    var playedMinutes =
+        (int)(totalMinutes % 60);
+
+    // =========================================================
+    // SỐ LƯỢNG MÓN
+    // =========================================================
+
+    var currentItemCount =
+        currentDetails.Sum(
+            d => d.Quantity);
 }
 
 <style>
+
+    /* =========================================================
+               PAGE
+               ========================================================= */
+
     .orders-page {
         display: grid;
-        grid-template-columns: minmax(0, 1.7fr) minmax(360px, 0.9fr);
+        grid-template-columns: minmax(0, 1.7fr) minmax(360px, .9fr);
         gap: 20px;
         align-items: start;
         margin-top: 6px;
@@ -52,9 +265,8 @@
         background: rgba(255,255,255,.96);
         border: 1px solid rgba(232,236,239,.9);
         border-radius: 22px;
-        box-shadow: 0 18px 40px rgba(15, 23, 42, .06);
+        box-shadow: 0 18px 40px rgba(15,23,42,.06);
         overflow: hidden;
-        backdrop-filter: blur(8px);
     }
 
     .panel-header {
@@ -64,7 +276,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(249,251,250,.98));
+        background: linear-gradient( 180deg, rgba(255,255,255,.98), rgba(249,251,250,.98) );
     }
 
     .panel-body {
@@ -83,207 +295,40 @@
         margin-top: 4px;
     }
 
-    .table-chip {
+    /* =========================================================
+               STATUS
+               ========================================================= */
+
+    .table-chip,
+    .status-chip {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        margin-top: 10px;
+        gap: 7px;
+        margin-top: 9px;
         padding: 7px 12px;
         border-radius: 999px;
-        background: rgba(47, 143, 87, .12);
+        font-size: .86rem;
+        font-weight: 800;
+    }
+
+    .table-chip {
+        background: rgba(47,143,87,.12);
         color: #256f45;
-        font-weight: 800;
-        font-size: .88rem;
     }
 
-    .toolbar-shell {
-        position: relative;
-        overflow: hidden;
-        background:
-            radial-gradient(circle at top right, rgba(47, 143, 87, .14), transparent 30%),
-            radial-gradient(circle at bottom left, rgba(95, 132, 111, .10), transparent 28%),
-            linear-gradient(180deg, #fbfcfd 0%, #f4f8f6 100%);
-        border: 1px solid rgba(47, 143, 87, .12);
-        border-radius: 22px;
-        padding: 18px;
-        margin-bottom: 18px;
-        box-shadow: 0 18px 38px rgba(16, 24, 40, .06);
+    .status-playing {
+        background: rgba(34,197,94,.13);
+        color: #15803d;
     }
 
-    .toolbar-shell::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(135deg, rgba(255,255,255,.55), transparent 35%);
-        pointer-events: none;
+    .status-reserved {
+        background: rgba(245,158,11,.14);
+        color: #a16207;
     }
 
-    .toolbar-grid {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        position: relative;
-        z-index: 1;
-    }
-
-    .toolbar-grid > .toolbar-filter-row {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 12px;
-        align-items: stretch;
-        width: 100%;
-    }
-
-    .toolbar-grid .toolbar-filter-row > .form-group,
-    .toolbar-grid .toolbar-filter-row > .onsite-block,
-    .toolbar-grid .toolbar-filter-row > .d-flex {
-        min-width: 0;
-    }
-
-    .toolbar-grid .toolbar-filter-row > .d-flex {
-        grid-column: 1 / -1;
-        justify-self: end;
-        align-self: end;
-    }
-
-    .section-heading {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        margin: 14px 0 10px;
-    }
-
-    .section-heading h2,
-    .section-heading h3 {
-        margin: 0;
-        font-size: 1rem;
-        font-weight: 900;
-        color: #1f2937;
-    }
-
-    .section-heading span {
-        color: #6b7280;
-        font-size: .9rem;
-    }
-
-    .toolbar-action {
-        height: 42px;
-        align-self: end;
-        white-space: nowrap;
-    }
-
-    .toolbar-grid .toolbar-filter-row > .form-group,
-    .toolbar-grid .toolbar-filter-row > .onsite-block {
-        background: transparent;
-        border: 0;
-        border-radius: 0;
-        padding: 0;
-        box-shadow: none;
-    }
-
-    .toolbar-grid .toolbar-filter-row > .form-group {
-        display: flex;
-        flex-direction: column;
-        justify-content: flex-end;
-        gap: 6px;
-    }
-
-    .toolbar-grid .toolbar-filter-row > .form-group .form-label,
-    .toolbar-grid .toolbar-filter-row > .onsite-block .form-label {
-        color: #1f2937;
-        font-size: .84rem;
-        text-transform: uppercase;
-        letter-spacing: .02em;
-        margin-bottom: 0;
-    }
-
-    .toolbar-input-group {
-        position: relative;
-    }
-
-    .toolbar-input-icon {
-        position: absolute;
-        left: 14px;
-        top: 50%;
-        transform: translateY(-50%);
-        color: #6b7280;
-        pointer-events: none;
-        font-size: .95rem;
-    }
-
-    .toolbar-input-clear {
-        position: absolute;
-        right: 10px;
-        top: 50%;
-        transform: translateY(-50%);
-        border: none;
-        background: #e9eeec;
-        color: #355847;
-        width: 26px;
-        height: 26px;
-        border-radius: 999px;
-        display: none;
-        align-items: center;
-        justify-content: center;
-        font-size: 1rem;
-        line-height: 1;
-        transition: .2s ease;
-    }
-
-    .toolbar-input-clear:hover {
-        background: #dce5e1;
-    }
-
-    .toolbar-input-group.has-value .toolbar-input-clear {
-        display: inline-flex;
-    }
-
-    .toolbar-input-group input {
-        padding-left: 40px;
-        padding-right: 42px;
-    }
-
-    .onsite-block {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        padding: 0;
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        min-height: 0;
-        justify-content: flex-start;
-    }
-
-    .onsite-block .form-check {
-        margin: 0;
-    }
-
-    .onsite-block .form-check-label {
-        color: #1f2937;
-        font-weight: 800;
-        font-size: .95rem;
-    }
-
-    .onsite-block .form-check {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-    }
-
-    .onsite-block .form-check-input {
-        margin-top: 0;
-        flex: 0 0 auto;
-    }
-
-    .onsite-block .text-muted {
-        margin: 0;
-    }
-
-    .onsite-block small {
-        line-height: 1.35;
-    }
+    /* =========================================================
+               BUTTON
+               ========================================================= */
 
     .btn-outline-green {
         border: 1px solid #2f8f57;
@@ -301,9 +346,285 @@
             color: #fff;
         }
 
+    /* =========================================================
+               ALERT
+               ========================================================= */
+
+    .reservation-alert {
+        margin-bottom: 18px;
+        padding: 14px 16px;
+        border: 1px solid #f4d38b;
+        border-radius: 15px;
+        background: #fff8e5;
+        color: #8a5b00;
+    }
+
+        .reservation-alert strong {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 1rem;
+        }
+
+    .playing-alert {
+        margin-bottom: 18px;
+        padding: 14px 16px;
+        border: 1px solid #b7e3c4;
+        border-radius: 15px;
+        background: #f0fff4;
+        color: #176b37;
+    }
+
+    /* =========================================================
+               ACTION
+               ========================================================= */
+
+    .action-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+    }
+
+    .btn-receive {
+        border: none;
+        border-radius: 10px;
+        background: #2f8f57;
+        color: #fff;
+        padding: 10px 18px;
+        font-weight: 800;
+    }
+
+        .btn-receive:hover {
+            background: #256f45;
+            color: #fff;
+        }
+
+    .btn-cancel-reserve {
+        border: 1px solid #dc3545;
+        border-radius: 10px;
+        background: #fff;
+        color: #dc3545;
+        padding: 10px 18px;
+        font-weight: 800;
+    }
+
+        .btn-cancel-reserve:hover {
+            background: #dc3545;
+            color: #fff;
+        }
+
+    /* =========================================================
+               TOOLBAR
+               ========================================================= */
+
+    .toolbar-shell {
+        background: #fff;
+        border: 1px solid #e5ebe8;
+        border-radius: 18px;
+        padding: 16px;
+        margin-bottom: 18px;
+        box-shadow: 0 8px 24px rgba(20,40,30,.06);
+    }
+
+    .toolbar-filter-row {
+        display: grid;
+        grid-template-columns: .8fr 1.35fr 1.2fr 1.25fr auto;
+        gap: 12px;
+        align-items: end;
+    }
+
+    .toolbar-field {
+        min-width: 0;
+    }
+
+    .toolbar-label {
+        display: block;
+        margin-bottom: 7px;
+        font-size: .75rem;
+        font-weight: 800;
+        color: #53615a;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+    }
+
+    .toolbar-control {
+        height: 44px;
+        width: 100%;
+        border: 1px solid #dce5e0;
+        border-radius: 11px;
+        background: #f9fbfa;
+        color: #26352e;
+        font-size: .92rem;
+        font-weight: 600;
+        padding: 0 13px;
+    }
+
+        .toolbar-control:focus {
+            outline: none;
+            border-color: #2f8f57;
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(47,143,87,.10);
+        }
+
+    .toolbar-search {
+        position: relative;
+    }
+
+    .toolbar-search-icon {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #7b8a82;
+        font-size: 17px;
+        z-index: 2;
+    }
+
+    .toolbar-search input {
+        padding-left: 40px;
+        padding-right: 38px;
+    }
+
+    .toolbar-search-clear {
+        position: absolute;
+        right: 9px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 27px;
+        height: 27px;
+        border: none;
+        border-radius: 50%;
+        background: #e8efeb;
+        color: #496257;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 16px;
+    }
+
+    .toolbar-search.has-value
+    .toolbar-search-clear {
+        display: flex;
+    }
+
+    .toolbar-table {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .onsite-toggle {
+        height: 44px;
+        padding: 0 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid #dce5e0;
+        border-radius: 11px;
+        background: #f9fbfa;
+        white-space: nowrap;
+    }
+
+        .onsite-toggle input {
+            width: 17px;
+            height: 17px;
+            accent-color: #2f8f57;
+            cursor: pointer;
+        }
+
+        .onsite-toggle label {
+            margin: 0;
+            font-size: .85rem;
+            font-weight: 700;
+            color: #34443c;
+            cursor: pointer;
+        }
+
+    .toolbar-action {
+        height: 44px;
+        min-width: 125px;
+        border: none !important;
+        border-radius: 11px !important;
+        padding: 0 18px !important;
+        background: linear-gradient( 135deg, #2f9b5e, #237b49 ) !important;
+        color: #fff !important;
+        font-size: .9rem;
+        font-weight: 800;
+        box-shadow: 0 7px 16px rgba(47,143,87,.20);
+    }
+
+        .toolbar-action:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+    /* =========================================================
+               MENU CATEGORY TABS
+               ========================================================= */
+
+    .menu-category-tabs {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 0 0 16px;
+        padding: 5px;
+        border: 1px solid #e5ebe8;
+        border-radius: 14px;
+        background: #f5f8f6;
+    }
+
+    .menu-category-tab {
+        border: none;
+        border-radius: 10px;
+        padding: 10px 16px;
+        background: transparent;
+        color: #52635a;
+        font-weight: 800;
+        cursor: pointer;
+        transition: .2s ease;
+    }
+
+        .menu-category-tab:hover {
+            background: #e7efe9;
+            color: #237b49;
+        }
+
+        .menu-category-tab.active {
+            background: linear-gradient(135deg, #2f9b5e, #237b49);
+            color: #fff;
+            box-shadow: 0 5px 12px rgba(47,143,87,.18);
+        }
+
+        .menu-category-tab .tab-count {
+            display: inline-flex;
+            min-width: 22px;
+            height: 22px;
+            align-items: center;
+            justify-content: center;
+            margin-left: 5px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: rgba(255,255,255,.22);
+            font-size: .75rem;
+            font-weight: 900;
+        }
+
+        .menu-category-tab:not(.active) .tab-count {
+            background: #dfe9e3;
+            color: #416052;
+        }
+
+    /* =========================================================
+               MENU
+               ========================================================= */
+
     .menu-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        grid-template-columns: repeat( auto-fill, minmax(220px,1fr) );
         gap: 18px;
     }
 
@@ -311,82 +632,9 @@
         border: 1px solid #e8ecef;
         border-radius: 18px;
         overflow: hidden;
-        background: linear-gradient(180deg, #fff 0%, #fbfcfd 100%);
-        transition: transform .2s ease, box-shadow .2s ease;
-        box-shadow: 0 10px 22px rgba(15, 23, 42, .05);
-        position: relative;
-    }
-
-    .menu-item::before {
-        content: "";
-        position: absolute;
-        inset: 0 0 auto 0;
-        height: 4px;
-        background: linear-gradient(90deg, #2f8f57, #78ad87);
-        opacity: .75;
-    }
-
-    .menu-item.is-hidden {
-        display: none !important;
-    }
-
-    .menu-meta {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-        margin-bottom: 10px;
-    }
-
-    .menu-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 6px 10px;
-        border-radius: 999px;
-        font-size: .8rem;
-        font-weight: 800;
-        background: #f3f4f6;
-        color: #4b5563;
-    }
-
-    .menu-badge.category-food { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; box-shadow: 0 8px 16px rgba(249, 115, 22, .22); }
-    .menu-badge.category-drink { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; box-shadow: 0 8px 16px rgba(37, 99, 235, .22); }
-    .menu-badge.category-other { background: rgba(95, 132, 111, .14); color: #355847; }
-
-    .sort-dropdown-wrap {
-        margin-top: 10px;
-        max-width: 260px;
-        position: relative;
-    }
-
-    .sort-dropdown-icon {
-        position: absolute;
-        left: 14px;
-        top: 44px;
-        color: #2f8f57;
-        font-size: .95rem;
-        pointer-events: none;
-    }
-
-    .sort-dropdown-wrap .form-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-    }
-
-    .sort-dropdown-wrap .form-select {
-        border-radius: 14px;
-        border: 1px solid #dbe3df;
-        background-color: #fff;
-        font-weight: 800;
-        color: #355847;
-        box-shadow: 0 8px 18px rgba(15, 23, 42, .04);
-        padding-left: 38px;
-    }
-
-    .sort-dropdown-wrap .form-select:focus {
-        border-color: #2f8f57;
-        box-shadow: 0 0 0 .2rem rgba(47, 143, 87, .12);
+        background: linear-gradient( 180deg, #fff 0%, #fbfcfd 100% );
+        transition: .2s ease;
+        box-shadow: 0 10px 22px rgba(15,23,42,.05);
     }
 
         .menu-item:hover {
@@ -394,9 +642,13 @@
             box-shadow: 0 10px 24px rgba(0,0,0,.08);
         }
 
+        .menu-item.is-hidden {
+            display: none !important;
+        }
+
     .menu-thumb {
         height: 164px;
-        background: linear-gradient(135deg, #f4f6f8, #e9eef2);
+        background: linear-gradient( 135deg, #f4f6f8, #e9eef2 );
         display: flex;
         align-items: center;
         justify-content: center;
@@ -418,20 +670,6 @@
 
     .menu-content {
         padding: 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-    }
-
-    .menu-price {
-        font-weight: 900;
-        color: #0f172a;
-        margin-bottom: 0;
-        font-size: 1rem;
-    }
-
-    .menu-actions {
-        margin-top: 4px;
     }
 
     .menu-name {
@@ -442,16 +680,47 @@
     }
 
     .menu-price {
-        font-weight: 800;
+        font-weight: 900;
         color: #111827;
-        margin-bottom: 4px;
+    }
+
+    .menu-meta {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+    }
+
+    .menu-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 10px;
+        border-radius: 999px;
+        font-size: .8rem;
+        font-weight: 800;
+        background: #f3f4f6;
+        color: #4b5563;
+    }
+
+    .category-food {
+        background: #f97316;
+        color: #fff;
+    }
+
+    .category-drink {
+        background: #2563eb;
+        color: #fff;
+    }
+
+    .category-other {
+        background: rgba(95,132,111,.14);
+        color: #355847;
     }
 
     .menu-unit {
         color: #6b7280;
         font-size: .9rem;
         margin-bottom: 12px;
-        min-height: 20px;
     }
 
     .btn-order {
@@ -462,12 +731,20 @@
         border-radius: 10px;
         padding: 10px 14px;
         font-weight: 800;
-        transition: .2s ease;
     }
 
         .btn-order:hover {
             background: #166a43;
         }
+
+        .btn-order:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+    /* =========================================================
+               RIGHT ORDER
+               ========================================================= */
 
     .order-sticky {
         position: sticky;
@@ -475,10 +752,10 @@
     }
 
     .order-summary {
-        background: linear-gradient(180deg, #5f846f 0%, #4f715e 100%);
+        background: linear-gradient( 180deg, #5f846f 0%, #4f715e 100% );
         color: #fff;
         border-radius: 18px 18px 0 0;
-        padding: 18px 18px 16px;
+        padding: 18px;
     }
 
         .order-summary h5 {
@@ -487,31 +764,19 @@
             font-weight: 800;
         }
 
-        .order-summary small {
-            opacity: .95;
-        }
-
-    .order-body {
-        padding: 16px 18px;
-        border: 1px solid #ececec;
-        border-top: none;
-        border-radius: 0 0 18px 18px;
-        background: linear-gradient(180deg, #fff 0%, #fcfdfc 100%);
-    }
-
     .order-kpis {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(2,minmax(0,1fr));
         gap: 10px;
         margin-top: 12px;
     }
 
     .kpi-card {
         border-radius: 14px;
-        padding: 12px 12px 11px;
+        padding: 12px;
         border: 1px solid #e5ebe8;
-        background: linear-gradient(180deg, #ffffff 0%, #f8fbf9 100%);
-        box-shadow: 0 8px 18px rgba(15, 23, 42, .04);
+        background: linear-gradient( 180deg, #fff 0%, #f8fbf9 100% );
+        color: #111827;
     }
 
     .kpi-label {
@@ -526,7 +791,6 @@
     .kpi-value {
         font-size: 1rem;
         font-weight: 900;
-        color: #1f2937;
         line-height: 1.2;
     }
 
@@ -536,11 +800,22 @@
         color: #6b7280;
     }
 
+    .order-body {
+        padding: 16px 18px;
+        border: 1px solid #ececec;
+        border-top: none;
+        border-radius: 0 0 18px 18px;
+        background: #fff;
+    }
+
+    /* =========================================================
+               META
+               ========================================================= */
+
     .order-meta-grid {
         display: grid;
         grid-template-columns: 1fr;
         gap: 8px;
-        margin-top: 12px;
     }
 
     .meta-card {
@@ -560,42 +835,17 @@
         text-transform: uppercase;
         letter-spacing: .03em;
         font-weight: 800;
-        margin-bottom: 4px;
     }
 
     .meta-value {
         color: #111827;
         font-weight: 900;
-        line-height: 1.25;
-        word-break: break-word;
         text-align: right;
     }
 
-    .info-block {
-        padding: 12px 14px;
-        border-bottom: 1px solid #eef1f2;
-        background: #f9fbfa;
-        border-radius: 12px;
-        margin-bottom: 10px;
-    }
-
-        .info-block:last-child {
-            border-bottom: none;
-            margin-bottom: 0;
-        }
-
-    .info-label {
-        font-size: .88rem;
-        color: #6b7280;
-        font-weight: 700;
-        margin-bottom: 2px;
-    }
-
-    .info-value {
-        font-size: 1rem;
-        font-weight: 800;
-        color: #111827;
-    }
+    /* =========================================================
+               BILL
+               ========================================================= */
 
     .bill-box {
         margin-top: 12px;
@@ -605,24 +855,25 @@
         background: #fafafa;
     }
 
-    .bill-box > .fw-bold {
-        font-size: .95rem;
-        text-transform: uppercase;
-        letter-spacing: .03em;
-        color: #355847;
+    .detail-list {
+        max-height: 300px;
+        overflow: auto;
+    }
+
+    .detail-item {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 0;
+        border-bottom: 1px solid #f3f4f6;
     }
 
     .bill-row {
         display: flex;
         justify-content: space-between;
-        gap: 12px;
         padding: 8px 0;
         border-bottom: 1px dashed #e5e7eb;
     }
-
-        .bill-row:last-child {
-            border-bottom: none;
-        }
 
     .bill-total {
         margin-top: 12px;
@@ -633,20 +884,19 @@
         align-items: center;
         font-size: 1.15rem;
         font-weight: 900;
-        color: #111827;
     }
 
+    /* =========================================================
+               ACTION BAR
+               ========================================================= */
+
     .action-bar {
-        position: sticky;
-        bottom: 0;
-        background: rgba(255,255,255,.96);
+        margin-top: 16px;
+        padding-top: 12px;
         border-top: 1px solid #edf0f2;
-        padding: 12px 18px 16px;
-        margin: 0 -18px -18px;
         display: flex;
-        gap: 10px;
         flex-direction: column;
-        backdrop-filter: blur(8px);
+        gap: 10px;
     }
 
     .btn-pay {
@@ -658,14 +908,15 @@
         padding: 14px 16px;
         font-size: 1.05rem;
         font-weight: 900;
-        text-align: center;
-        text-decoration: none;
-        transition: .2s ease;
     }
 
         .btn-pay:hover {
             background: #256f45;
-            color: #fff;
+        }
+
+        .btn-pay:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
         }
 
     .btn-clear {
@@ -676,12 +927,7 @@
         border-radius: 12px;
         padding: 12px 16px;
         font-weight: 800;
-        transition: .2s ease;
     }
-
-        .btn-clear:hover {
-            background: #e5e7eb;
-        }
 
     .empty-state {
         padding: 60px 20px;
@@ -689,29 +935,23 @@
         color: #6b7280;
     }
 
-    .empty-state.hidden-by-filter {
-        display: none;
-    }
+    /* =========================================================
+               RESPONSIVE
+               ========================================================= */
 
-    .detail-list {
-        max-height: 300px;
-        overflow: auto;
-        padding-right: 4px;
-    }
+    @@media (max-width: 1200px) {
 
-    .detail-item {
-        display: flex;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 10px 0;
-        border-bottom: 1px solid #f3f4f6;
-    }
-
-        .detail-item:last-child {
-            border-bottom: none;
+        .toolbar-filter-row {
+            grid-template-columns: repeat(2,1fr);
         }
 
+        .toolbar-action {
+            width: 100%;
+        }
+    }
+
     @@media (max-width: 992px) {
+
         .orders-page {
             grid-template-columns: 1fr;
         }
@@ -719,492 +959,1918 @@
         .order-sticky {
             position: static;
         }
+    }
 
-        .toolbar-grid {
-            gap: 12px;
-        }
+    @@media (max-width: 700px) {
 
-        .toolbar-grid > .toolbar-filter-row {
+        .toolbar-filter-row {
             grid-template-columns: 1fr;
         }
 
-        .toolbar-input-group input {
-            padding-left: 38px;
-            padding-right: 40px;
+        .toolbar-table {
+            grid-template-columns: 1fr;
         }
 
-        .toolbar-action {
+        .onsite-toggle {
             width: 100%;
         }
 
-        .toolbar-grid .toolbar-filter-row > .d-flex {
-            grid-column: auto;
-            justify-self: stretch;
-        }
-
-        .order-kpis,
-        .order-meta-grid {
-            grid-template-columns: 1fr;
-        }
-
-        .section-heading {
-            flex-direction: column;
-            align-items: flex-start;
-        }
-        .sort-dropdown-wrap {
-            max-width: none;
-        }
-    }
-
-    @@media (max-width: 1200px) and (min-width: 993px) {
-        .toolbar-grid > .toolbar-filter-row {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .toolbar-grid .toolbar-filter-row > .d-flex {
-            grid-column: 1 / -1;
-            justify-self: stretch;
-        }
-
-        .order-kpis,
-        .order-meta-grid {
+        .order-kpis {
             grid-template-columns: 1fr;
         }
     }
+
 </style>
 
+
 <div class="orders-page">
+
+    <!-- =====================================================
+         LEFT - MENU
+         ===================================================== -->
+
     <div class="panel-card">
+
         <div class="panel-header">
+
             <div>
-                <h1 class="page-title">Menu</h1>
+
+                <h1 class="page-title">
+                    Menu
+                </h1>
+
                 <div class="subtitle">
-                    @(currentTable != null ? $"Bàn {currentTable.TableName}" : selectedTable != null ? $"Bàn {selectedTable.TableName}" : "Chưa có bàn đang chọn")
+
+                    @(currentTable != null
+                        ? $"Bàn {currentTable.TableName}"
+                        : selectedTable != null
+                            ? $"Bàn {selectedTable.TableName}"
+                            : "Chưa có bàn đang chọn")
+
                 </div>
-                @if (selectedTable != null)
+
+                @if (currentTable != null)
                 {
-                    <div class="table-chip">Đang mở: @selectedTable.TableName</div>
+                    <div class="table-chip">
+                        🟢 @currentTable.TableName
+                    </div>
                 }
+
+                @if (isReservation)
+                {
+                    <div class="status-chip status-reserved">
+                        🟦 Đặt trước
+                    </div>
+                }
+                else if (isPlaying)
+                {
+                    <div class="status-chip status-playing">
+                        🟢 Đang sử dụng
+                    </div>
+                }
+
             </div>
 
-            <a asp-controller="PoolTables" asp-action="Index" class="btn-outline-green">
+            <a asp-controller="PoolTables"
+               asp-action="Index"
+               class="btn-outline-green">
+
                 Xem tình trạng bàn
+
             </a>
+
         </div>
 
+
         <div class="panel-body">
+
+            <!-- =================================================
+                 ĐẶT TRƯỚC
+                 ================================================= -->
+            @if (isReservation)
+            {
+                <div class="reservation-alert">
+
+                    <strong>
+                        🟦 Bàn đang được đặt trước
+                    </strong>
+
+                    <div>
+                        Khách chưa nhận bàn.
+                        <b>Chưa bắt đầu tính giờ.</b>
+                    </div>
+
+                    @if (currentOrder.ReservationTime.HasValue)
+                    {
+                        <div class="mt-1">
+
+                            Đặt lúc:
+
+                            <b>
+                                @Convert.ToDateTime(
+                                    currentOrder.ReservationTime
+                                ).ToString(
+                                    "dd/MM/yyyy HH:mm"
+                                )
+                            </b>
+
+                        </div>
+                    }
+
+                    <div class="action-row">
+
+                        <!-- NHẬN BÀN -->
+
+                        <form asp-controller="PoolTables"
+                              asp-action="StartTable"
+                              method="post">
+
+                            @Html.AntiForgeryToken()
+
+                            <input type="hidden"
+                                   name="tableId"
+                                   value="@currentTable?.PoolTableId" />
+
+                            <button type="submit"
+                                    class="btn-receive">
+
+                                ✓ Nhận bàn
+
+                            </button>
+
+                        </form>
+
+
+                        <!-- HỦY ĐẶT -->
+
+                        <form asp-controller="Orders"
+                              asp-action="CancelReserve"
+                              method="post">
+
+                            @Html.AntiForgeryToken()
+
+                            <input type="hidden"
+                                   name="tableId"
+                                   value="@currentTable?.PoolTableId" />
+
+                            <button type="submit"
+                                    class="btn-cancel-reserve"
+                                    onclick="return confirm('Bạn có chắc muốn hủy đặt trước bàn này?');">
+
+                                Hủy đặt trước
+
+                            </button>
+
+                        </form>
+
+                    </div>
+
+                </div>
+            }
+
+
+            <!-- =================================================
+                 ĐANG CHƠI
+                 ================================================= -->
+            @if (isPlaying)
+            {
+                <div class="playing-alert">
+
+                    <strong>
+                        🟢 Bàn đang chơi
+                    </strong>
+
+                    <div>
+
+                        Hệ thống đang tính giờ từ:
+
+                        <b>
+
+                            @if (currentOrder?.CheckInTime != null)
+                            {
+                                @Convert.ToDateTime(
+                                    currentOrder.CheckInTime
+                                ).ToString(
+                                    "dd/MM/yyyy HH:mm:ss"
+                                )
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+
+                        </b>
+
+                    </div>
+
+                </div>
+            }
+
+
+            <!-- =================================================
+                 TOOLBAR
+                 ================================================= -->
+
             <div class="toolbar-shell">
-                <form asp-action="Create" method="post" class="toolbar-grid">
+
+                <form asp-controller="Orders"
+                      asp-action="Create"
+                      method="post">
+
                     @Html.AntiForgeryToken()
 
                     <div class="toolbar-filter-row">
-                        <div class="form-group">
-                            <label class="form-label fw-semibold">Sắp xếp</label>
-                            <div class="sort-dropdown-wrap">
-                                <span class="sort-dropdown-icon">⇅</span>
-                                <select class="form-select" id="sortSelect">
-                                    <option value="" selected disabled>Chọn kiểu sắp xếp...</option>
-                                    <option value="desc">Z -> A</option>
-                                    <option value="asc">A -> Z</option>
-                                </select>
-                            </div>
-                        </div>
 
-                        <div class="form-group">
-                            <label class="form-label fw-semibold">Tìm kiếm món/dịch vụ</label>
-                            <div class="toolbar-input-group" id="searchWrap">
-                                <span class="toolbar-input-icon">⌕</span>
-                                <input type="text" class="form-control" id="searchInput" placeholder="Nhập tên món, loại, mô tả..." />
-                                <button type="button" class="toolbar-input-clear" id="clearSearchBtn" aria-label="Xóa tìm kiếm">×</button>
-                            </div>
-                        </div>
+                        <!-- SẮP XẾP -->
 
-                        <div class="form-group">
-                            <label class="form-label fw-semibold">Khách hàng</label>
-                            <select name="customerId" id="customerSelect" class="form-select">
-                                <option value="">— Khách lẻ —</option>
-                                @foreach (var c in (ViewBag.Customers as List<BilliardClub.Web.Models.Customer> ?? new List<BilliardClub.Web.Models.Customer>()))
-                                {
-                                    <option value="@c.CustomerId">@c.FullName (@c.Phone)</option>
-                                }
+                        <div class="toolbar-field">
+
+                            <label class="toolbar-label">
+                                Sắp xếp
+                            </label>
+
+                            <select class="toolbar-control"
+                                    id="sortSelect">
+
+                                <option value="desc">
+                                    Z → A
+                                </option>
+
+                                <option value="asc">
+                                    A → Z
+                                </option>
+
                             </select>
+
                         </div>
 
-                        <div class="onsite-block">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="isOnsite" value="true" id="isOnsiteCheckbox">
-                                <label class="form-check-label" for="isOnsiteCheckbox">
-                                    Khách chơi tại quán
-                                </label>
-                            </div>
-                            <small id="onsiteHint" class="text-muted">Bật nếu khách ở tại quán và cần tính giờ cho bàn.</small>
 
-                            <div class="form-group">
-                                <label class="form-label fw-semibold">Chọn bàn</label>
-                                <select name="poolTableId" id="poolTableSelect" class="form-select">
-                                    <option value="">— Chọn bàn —</option>
-                                    @foreach (var t in (ViewBag.PoolTables as List<BilliardClub.Web.Models.PoolTable> ?? new List<BilliardClub.Web.Models.PoolTable>()))
+                        <!-- TÌM KIẾM -->
+
+                        <div class="toolbar-field">
+
+                            <label class="toolbar-label">
+                                Tìm món / dịch vụ
+                            </label>
+
+                            <div class="toolbar-search"
+                                 id="searchWrap">
+
+                                <span class="toolbar-search-icon">
+                                    ⌕
+                                </span>
+
+                                <input type="text"
+                                       class="toolbar-control"
+                                       id="searchInput"
+                                       placeholder="Nhập tên món..." />
+
+                                <button type="button"
+                                        class="toolbar-search-clear"
+                                        id="clearSearchBtn">
+
+                                    ×
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+
+                        <!-- KHÁCH HÀNG -->
+
+                        <div class="toolbar-field">
+
+                            <label class="toolbar-label">
+                                Khách hàng
+                            </label>
+
+                            <select name="customerId"
+                                    id="customerSelect"
+                                    class="toolbar-control">
+
+                                <option value="">
+                                    — Khách lẻ —
+                                </option>
+
+                                @foreach (var c in customers)
+                                {
+                                    <option value="@c.CustomerId">
+
+                                        @c.FullName
+                                        (@c.Phone)
+
+                                    </option>
+                                }
+
+                            </select>
+
+                        </div>
+
+
+                        <!-- BÀN -->
+
+                        <div class="toolbar-field">
+
+                            <label class="toolbar-label">
+                                Bàn chơi
+                            </label>
+
+                            <div class="toolbar-table">
+
+                                <div class="onsite-toggle">
+
+                                    <input type="checkbox"
+                                           name="isOnsite"
+                                           value="true"
+                                           id="isOnsiteCheckbox" />
+
+                                    <label for="isOnsiteCheckbox">
+                                        Tại quán
+                                    </label>
+
+                                </div>
+
+                                <select name="poolTableId"
+                                        id="poolTableSelect"
+                                        class="toolbar-control">
+
+                                    <option value="">
+                                        — Chọn bàn —
+                                    </option>
+
+                                    @foreach (var t in poolTables)
                                     {
-                                            if (selectedTableId == t.PoolTableId)
-                                            {
-                                                <option value="@t.PoolTableId" selected>@t.TableName (@t.TableType)</option>
-                                            }
-                                            else
-                                            {
-                                                <option value="@t.PoolTableId">@t.TableName (@t.TableType)</option>
-                                            }
+                                        <option value="@t.PoolTableId">
+
+                                            @t.TableName
+                                            (@t.TableType)
+                                            - @t.Status
+
+                                        </option>
                                     }
+
                                 </select>
-                                <div id="poolTableValidation" class="text-danger mt-1" style="display:none;font-size:.95rem;">Vui lòng chọn bàn nếu khách chơi tại quán.</div>
+
                             </div>
+
+                            <div id="poolTableValidation"
+                                 class="text-danger mt-1"
+                                 style="display:none;">
+
+                                Vui lòng chọn bàn.
+
+                            </div>
+
                         </div>
 
-                        <div class="d-flex align-items-end">
-                            <button type="submit" id="createOrderBtn" class="btn btn-outline-green toolbar-action w-100">Tạo order</button>
+
+                        <!-- TẠO ORDER -->
+
+                        <div class="toolbar-field">
+
+                            <label class="toolbar-label">
+                                &nbsp;
+                            </label>
+
+                            <button type="submit"
+                                    id="createOrderBtn"
+                                    class="toolbar-action">
+
+                                + Tạo order
+
+                            </button>
+
                         </div>
+
                     </div>
+
                 </form>
+
             </div>
 
-            <div class="menu-grid" id="menuGrid">
-                @if (serviceItems.Any())
+
+            <!-- =================================================
+                 MENU ITEMS
+                 ================================================= -->
+            <!-- =================================================
+                 PHÂN LOẠI MÓN
+                 ================================================= -->
+
+            <div class="menu-category-tabs"
+                 id="menuCategoryTabs">
+
+                <button type="button"
+                        class="menu-category-tab active"
+                        data-category-tab="all">
+
+                    📋 Tất cả
+                    <span class="tab-count"
+                          id="countAll">0</span>
+
+                </button>
+
+                <button type="button"
+                        class="menu-category-tab"
+                        data-category-tab="Food">
+
+                    🍜 Đồ ăn
+                    <span class="tab-count"
+                          id="countFood">0</span>
+
+                </button>
+
+                <button type="button"
+                        class="menu-category-tab"
+                        data-category-tab="Drink">
+
+                    🥤 Nước uống
+                    <span class="tab-count"
+                          id="countDrink">0</span>
+
+                </button>
+
+            </div>
+
+
+            <div class="menu-grid"
+                 id="menuGrid">
+
+                @foreach (
+                    var item in serviceItems.Where(x => x.IsActive)
+                )
                 {
-                    foreach (var item in serviceItems.Where(x => x.IsActive))
-                    {
-                        var category = string.IsNullOrWhiteSpace(item.Category) ? "Khác" : item.Category;
-                        var categoryClass = string.Equals(category, "Food", StringComparison.OrdinalIgnoreCase)
+                    var category =
+                        string.IsNullOrWhiteSpace(item.Category)
+                            ? "Khác"
+                            : item.Category;
+
+                    var categoryClass =
+                        string.Equals(
+                            category,
+                            "Food",
+                            StringComparison.OrdinalIgnoreCase)
                             ? "category-food"
-                            : string.Equals(category, "Drink", StringComparison.OrdinalIgnoreCase)
-                                ? "category-drink"
-                                : "category-other";
-                        var fallback = string.IsNullOrWhiteSpace(item.ServiceName) ? "?" : item.ServiceName.Substring(0, 1).ToUpper();
-                        var searchText = $"{item.ServiceName} {item.Unit} {item.Description} {category}".Trim().ToLowerInvariant();
+                            :
+                        string.Equals(
+                            category,
+                            "Drink",
+                            StringComparison.OrdinalIgnoreCase)
+                            ? "category-drink"
+                            : "category-other";
 
-                        <div class="menu-item"
-                             data-name="@item.ServiceName"
-                             data-price="@item.Price"
-                             data-category="@category"
-                             data-search="@searchText">
-                            <div class="menu-thumb">
-                                @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
-                                {
-                                    <img src="@item.ImageUrl" alt="@item.ServiceName" />
-                                }
-                                else
-                                {
-                                    <div class="menu-fallback">@fallback</div>
-                                }
-                            </div>
-                            <div class="menu-content">
-                                <div class="section-heading" style="margin:0;">
-                                    <h3>@item.ServiceName</h3>
-                                    <span class="menu-price">@item.Price.ToString("N0") VND</span>
-                                </div>
-                                <div class="menu-meta">
-                                    <span class="menu-badge @categoryClass">@category</span>
-                                    @if (!string.IsNullOrWhiteSpace(item.Unit))
-                                    {
-                                        <span class="menu-badge">@item.Unit</span>
-                                    }
-                                </div>
-                                <div class="menu-unit">@(string.IsNullOrWhiteSpace(item.Unit) ? "" : item.Unit)</div>
+                    var fallback =
+                        string.IsNullOrWhiteSpace(
+                            item.ServiceName)
+                            ? "?"
+                            : item.ServiceName
+                                .Substring(0, 1)
+                                .ToUpper();
 
-                                <form asp-action="AddServiceToOrder" method="post" class="menu-actions">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="serviceId" value="@item.ServiceItemId" />
-                                    <input type="hidden" name="orderId" value="@currentOrderId" />
-                                    <button type="submit" class="btn-order">ĐẶT</button>
-                                </form>
-                            </div>
+                    var searchText =
+                        $"{item.ServiceName} " +
+                        $"{item.Unit} " +
+                        $"{item.Description} " +
+                        $"{category}";
+
+                    <div class="menu-item"
+                         data-name="@item.ServiceName"
+                         data-category="@category"
+                         data-search="@searchText">
+
+                        <div class="menu-thumb">
+
+                            @if (!string.IsNullOrWhiteSpace(
+                                item.ImageUrl))
+                            {
+                                <img src="@item.ImageUrl"
+                                     alt="@item.ServiceName" />
+                            }
+                            else
+                            {
+                                <div class="menu-fallback">
+                                    @fallback
+                                </div>
+                            }
+
                         </div>
-                    }
+
+
+                        <div class="menu-content">
+
+                            <div class="menu-name">
+                                @item.ServiceName
+                            </div>
+
+                            <div class="menu-price">
+
+                                @item.Price.ToString("N0")
+                                VND
+
+                            </div>
+
+
+                            <div class="menu-meta">
+
+                                <span class="menu-badge @categoryClass">
+
+                                    @category
+
+                                </span>
+
+                                @if (!string.IsNullOrWhiteSpace(
+                                    item.Unit))
+                                {
+                                    <span class="menu-badge">
+                                        @item.Unit
+                                    </span>
+                                }
+
+                            </div>
+
+
+                            @if (!string.IsNullOrWhiteSpace(
+                                item.Unit))
+                            {
+                                <div class="menu-unit">
+                                    @item.Unit
+                                </div>
+                            }
+
+
+                            <!-- THÊM MÓN -->
+
+                            <form asp-controller="Orders"
+                                  asp-action="AddServiceToOrder"
+                                  method="post">
+
+                                @Html.AntiForgeryToken()
+
+                                <input type="hidden"
+                                       name="serviceId"
+                                       value="@item.ServiceItemId" />
+
+                                <input type="hidden"
+                                       name="orderId"
+                                       value="@(currentOrder?.OrderId ?? 0)" />
+
+                                <button type="submit"
+                                        class="btn-order"
+                                        disabled="@(
+                                        currentOrder == null
+                                        || !isPlaying
+                                                                                                        )">
+
+                                    ĐẶT
+
+                                </button>
+
+                            </form>
+
+                        </div>
+
+                    </div>
                 }
+
             </div>
 
-            <div class="empty-state hidden-by-filter" id="menuFilterEmpty" style="display:none;">
-                <div class="mb-2 fw-semibold">Không tìm thấy món/dịch vụ phù hợp</div>
-                <div>Thử đổi từ khóa tìm kiếm hoặc chuyển chế độ sắp xếp.</div>
+
+            <!-- KHÔNG TÌM THẤY -->
+
+            <div class="empty-state"
+                 id="menuFilterEmpty"
+                 style="display:none;">
+
+                <div class="mb-2 fw-semibold">
+                    Không tìm thấy món/dịch vụ phù hợp
+                </div>
+
+                <div>
+                    Thử đổi từ khóa tìm kiếm.
+                </div>
+
             </div>
+
 
             @if (!serviceItems.Any())
             {
-                <div class="empty-state" id="menuEmptyState">
-                    <div class="mb-2 fw-semibold">Chưa có dịch vụ nào</div>
-                    <div>Hãy thêm dịch vụ trong phần quản lý dịch vụ.</div>
+                <div class="empty-state">
+
+                    <div class="mb-2 fw-semibold">
+                        Chưa có dịch vụ nào
+                    </div>
+
+                    <div>
+                        Hãy thêm dịch vụ trong phần quản lý dịch vụ.
+                    </div>
+
                 </div>
             }
+
         </div>
+
     </div>
 
+
+    <!-- =====================================================
+         RIGHT - ORDER
+         ===================================================== -->
+
     <div class="order-sticky">
+
         <div class="order-summary">
-            <div class="d-flex justify-content-between align-items-start gap-2">
+
+            <div class="d-flex justify-content-between align-items-start">
+
                 <div>
-                    <h5>Order hiện tại</h5>
-                    <small>@DateTime.Now.ToString("dddd, dd/MM/yyyy", new CultureInfo("vi-VN"))</small>
+
+                    <h5>
+                        Order hiện tại
+                    </h5>
+
+                    <small>
+
+                        @DateTime.Now.ToString(
+                            "dddd, dd/MM/yyyy",
+                            new CultureInfo("vi-VN")
+                        )
+
+                    </small>
+
                 </div>
-                <div class="fw-semibold">Bàn</div>
+
+                <div class="fw-semibold">
+
+                    @(currentTable?.TableName ?? "Bàn")
+
+                </div>
+
             </div>
+
 
             <div class="order-kpis">
-                <div class="kpi-card">
-                    <div class="kpi-label">Tạm tính</div>
-                    <div class="kpi-value" id="tempTableFeeTextTop">@tempTableFee.ToString("N0") VND</div>
-                    <div class="kpi-subvalue">Tiền bàn tạm thời</div>
-                </div>
+
+                <!-- TẠM TÍNH -->
 
                 <div class="kpi-card">
-                    <div class="kpi-label">Tổng món</div>
-                    <div class="kpi-value">@currentItemCount</div>
-                    <div class="kpi-subvalue">Số lượng món đã đặt</div>
+
+                    <div class="kpi-label">
+                        Tạm tính
+                    </div>
+
+                    <div class="kpi-value"
+                         id="tempTotalTop">
+
+                        @currentTotal.ToString("N0")
+                        VND
+
+                    </div>
+
+                    <div class="kpi-subvalue">
+                        Tiền bàn + tiền món
+                    </div>
+
                 </div>
 
-                <div class="kpi-card">
-                    <div class="kpi-label">Loại bàn</div>
-                    <div class="kpi-value">@tableType</div>
-                    <div class="kpi-subvalue">@pricePerMinute.ToString("N0") VND/phút</div>
-                </div>
+
+                <!-- TỔNG MÓN -->
 
                 <div class="kpi-card">
-                    <div class="kpi-label">Đã chơi</div>
-                    <div class="kpi-value" id="playedTimeTextTop">@playedHours giờ @playedRemainMinutes phút</div>
-                    <div class="kpi-subvalue">Từ lúc check-in</div>
+
+                    <div class="kpi-label">
+                        Tổng món
+                    </div>
+
+                    <div class="kpi-value">
+
+                        @currentItemCount
+
+                    </div>
+
+                    <div class="kpi-subvalue">
+                        Số lượng món
+                    </div>
+
                 </div>
+
+
+                <!-- LOẠI BÀN -->
+
+                <div class="kpi-card">
+
+                    <div class="kpi-label">
+                        Loại bàn
+                    </div>
+
+                    <div class="kpi-value">
+                        @tableType
+                    </div>
+
+                    <div class="kpi-subvalue">
+
+                        @pricePerMinute.ToString("N0")
+                        VND/phút
+
+                    </div>
+
+                </div>
+
+
+                <!-- ĐÃ CHƠI -->
+
+                <div class="kpi-card">
+
+                    <div class="kpi-label">
+                        Đã chơi
+                    </div>
+
+                    <div class="kpi-value"
+                         id="playedTimeTextTop">
+
+                        @if (isPlaying)
+                        {
+                            @($"{playedHours} giờ {playedMinutes} phút")
+                        }
+                        else
+                        {
+                            <span>0 giờ 0 phút</span>
+                        }
+
+                    </div>
+
+                    <div class="kpi-subvalue">
+
+                        @if (isReservation)
+                        {
+                            <span>
+                                Chưa nhận bàn
+                            </span>
+                        }
+                        else
+                        {
+                            <span>
+                                Từ lúc nhận bàn
+                            </span>
+                        }
+
+                    </div>
+
+                </div>
+
             </div>
+
         </div>
 
+
         <div class="order-body">
+
             @if (currentOrder != null)
             {
+                <!-- =================================================
+                     THÔNG TIN ORDER
+                     ================================================= -->
+
                 <div class="order-meta-grid">
-                    <div class="meta-card">
-                        <div class="meta-label">Khách hàng</div>
-                        <div class="meta-value">@(currentOrder.Customer?.FullName ?? "Chưa có")</div>
-                    </div>
+
+                    <!-- KHÁCH -->
 
                     <div class="meta-card">
-                        <div class="meta-label">Bàn</div>
-                        <div class="meta-value">@(currentTable?.TableName ?? "— Chưa chọn —")</div>
+
+                        <div class="meta-label">
+                            Khách hàng
+                        </div>
+
+                        <div class="meta-value">
+
+                            @(currentOrder.Customer?.FullName
+                                ?? "Khách lẻ")
+
+                        </div>
+
                     </div>
 
-                    <div class="meta-card">
-                        <div class="meta-label">Giờ bắt đầu</div>
-                        <div class="meta-value">@(startTime?.ToString("dd/MM/yyyy HH:mm") ?? "-")</div>
-                    </div>
+
+                    <!-- BÀN -->
 
                     <div class="meta-card">
-                        <div class="meta-label">Giá phút</div>
-                        <div class="meta-value">@pricePerMinute.ToString("N0") VND/phút</div>
+
+                        <div class="meta-label">
+                            Bàn
+                        </div>
+
+                        <div class="meta-value">
+
+                            @(currentTable?.TableName ?? "-")
+
+                        </div>
+
                     </div>
+
+
+                    <!-- TRẠNG THÁI -->
+
+                    <div class="meta-card">
+
+                        <div class="meta-label">
+                            Trạng thái
+                        </div>
+
+                        <div class="meta-value">
+
+                            @if (isReservation)
+                            {
+                                <span style="color:#b77900;">
+                                    Đặt trước
+                                </span>
+                            }
+                            else if (isPlaying)
+                            {
+                                <span style="color:#198754;">
+                                    Đang sử dụng
+                                </span>
+                            }
+                            else
+                            {
+                                @currentOrder.Status
+                            }
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- =================================================
+                         GIỜ BẮT ĐẦU
+
+ĐÂY LÀ PHẦN ĐÃ SỬA
+                         KHÔNG CÒN DIV LỒNG NHAU
+                         KHÔNG CÒN ELSE DƯ
+                         ================================================= -->
+
+                    <div class="meta-card">
+
+                        <div class="meta-label">
+                            Giờ bắt đầu
+                        </div>
+
+                        <div class="meta-value">
+
+                            @if (
+                                isPlaying
+                                &&
+                                currentOrder.CheckInTime != null
+                            )
+                            {
+                                @Convert.ToDateTime(
+                                    currentOrder.CheckInTime
+                                ).ToString(
+                                    "dd/MM/yyyy HH:mm:ss"
+                                )
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- GIÁ PHÚT -->
+
+                    <div class="meta-card">
+
+                        <div class="meta-label">
+                            Giá phút
+                        </div>
+
+                        <div class="meta-value">
+
+                            @pricePerMinute.ToString("N0")
+                            VND/phút
+
+                        </div>
+
+                    </div>
+
                 </div>
 
-                <div class="bill-box">
-                    <div class="fw-bold mb-2">Chi tiết món</div>
 
-                    <div class="detail-list">
+                <!-- =================================================
+                     THÔNG TIN ĐẶT TRƯỚC
+                     ================================================= -->
+                @if (isReservation)
+                {
+                    <div class="reservation-alert mt-3">
+
+                        <strong>
+                            🟦 BÀN ĐẶT TRƯỚC
+                        </strong>
+
+                        @if (currentOrder.ReservationTime.HasValue)
+                        {
+                            <div>
+
+                                Đặt lúc:
+
+                                <b>
+
+                                    @Convert.ToDateTime(
+                                        currentOrder.ReservationTime
+                                    ).ToString(
+                                        "dd/MM/yyyy HH:mm"
+                                    )
+
+                                </b>
+
+                            </div>
+                        }
+
+                        <div class="mt-1">
+
+                            Chưa bắt đầu tính giờ.
+
+                        </div>
+
+                    </div>
+                }
+
+
+                <!-- =================================================
+                     HÓA ĐƠN
+                     ================================================= -->
+
+                <div class="bill-box">
+
+                    <div class="fw-bold mb-2">
+                        Chi tiết hóa đơn
+                    </div>
+
+
+                    <!-- TIỀN BÀN -->
+
+                    <div class="bill-row">
+
+                        <span>
+                            Tiền bàn
+                        </span>
+
+                        <strong id="tableFeeText">
+
+                            @tableFee.ToString("N0")
+                            VND
+
+                        </strong>
+
+                    </div>
+
+
+                    <!-- TIỀN MÓN -->
+
+                    <div class="bill-row">
+
+                        <span>
+                            Tiền món
+                        </span>
+
+                        <strong>
+
+                            @serviceFee.ToString("N0")
+                            VND
+
+                        </strong>
+
+                    </div>
+
+
+                    <!-- GIẢM GIÁ -->
+                    @if (discount > 0)
+                    {
+                        <div class="bill-row">
+
+                            <span>
+                                Giảm giá
+                            </span>
+
+                            <strong>
+
+                                -@discount.ToString("N0")
+                                VND
+
+                            </strong>
+
+                        </div>
+                    }
+
+
+                    <!-- DANH SÁCH MÓN -->
+
+                    <div class="detail-list mt-2">
+
                         @if (currentDetails.Any())
                         {
                             foreach (var d in currentDetails)
                             {
                                 <div class="detail-item">
+
                                     <div>
-                                        <div class="fw-semibold">@d.ServiceItem?.ServiceName</div>
-                                        <small class="text-muted">SL: @d.Quantity</small>
+
+                                        <div class="fw-semibold">
+
+                                            @d.ServiceItem?.ServiceName
+
+                                        </div>
+
+                                        <small class="text-muted">
+
+                                            SL:
+                                            @d.Quantity
+                                            ×
+                                            @d.UnitPrice.ToString("N0")
+                                            VND
+
+                                        </small>
+
                                     </div>
-                                    <div class="fw-semibold">@d.Amount.ToString("N0") VND</div>
+
+                                    <div class="fw-semibold">
+
+                                        @d.Amount.ToString("N0")
+                                        VND
+
+                                    </div>
+
                                 </div>
                             }
                         }
                         else
                         {
                             <div class="text-center text-muted py-4">
+
                                 Chưa có món nào được thêm
+
                             </div>
                         }
+
                     </div>
+
+
+                    <!-- TỔNG -->
 
                     <div class="bill-total">
-                        <span>Tổng cộng</span>
-                        <span>@totalAmount.ToString("N0") VND</span>
+
+                        <span>
+                            Tổng cộng
+                        </span>
+
+                        <span id="grandTotalText">
+
+                            @currentTotal.ToString("N0")
+                            VND
+
+                        </span>
+
                     </div>
+
                 </div>
+
+
+                <!-- =================================================
+                     ACTION
+                     ================================================= -->
 
                 <div class="action-bar">
-                    <form asp-action="ClearOrderDetails" method="post">
+
+                    <!-- XÓA MÓN -->
+
+                    <form asp-controller="Orders"
+                          asp-action="ClearOrderDetails"
+                          method="post">
+
                         @Html.AntiForgeryToken()
-                        <input type="hidden" name="orderId" value="@currentOrder.OrderId" />
-                        <button type="submit" class="btn-clear">Xóa tất cả món</button>
+
+                        <input type="hidden"
+                               name="orderId"
+                               value="@currentOrder.OrderId" />
+
+                        <button type="submit"
+                                class="btn-clear"
+                                disabled="@(
+                                !isPlaying
+                                || !currentDetails.Any()
+                                                                                )">
+
+                            Xóa tất cả món
+
+                        </button>
+
                     </form>
 
-                    <button type="button" class="btn-pay" data-bs-toggle="modal" data-bs-target="#confirmPayModal">
-                        Thanh toán / Xuất hóa đơn
-                    </button>
+
+                    <!-- THANH TOÁN -->
+                    @if (isPlaying)
+                    {
+                        <button type="button"
+                                class="btn-pay"
+                                data-bs-toggle="modal"
+                                data-bs-target="#confirmPayModal">
+
+                            Thanh toán / Xuất hóa đơn
+
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="btn-pay"
+                                disabled>
+
+                            Chưa nhận bàn
+
+                        </button>
+                    }
+
                 </div>
+
             }
             else
             {
                 <div class="empty-state">
-                    <div class="mb-2 fw-semibold">Chưa có đơn hàng nào</div>
-                    <div>Chọn bàn hoặc tạo order mới để bắt đầu.</div>
+
+                    <div class="mb-2 fw-semibold">
+
+                        Chưa có đơn hàng nào
+
+                    </div>
+
+                    <div>
+
+                        Chọn bàn hoặc tạo order mới để bắt đầu.
+
+                    </div>
+
                 </div>
             }
+
         </div>
+
     </div>
+
 </div>
 
-<div class="modal fade" id="confirmPayModal" tabindex="-1" aria-labelledby="confirmPayModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-success text-white">
-                <h5 class="modal-title" id="confirmPayModalLabel">Xác nhận thanh toán</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
 
-            <div class="modal-body p-4">
-                <p class="mb-2">Bạn chắc chắn muốn thanh toán đơn này và xuất hóa đơn không?</p>
+<!-- =========================================================
+     MODAL THANH TOÁN
+     ========================================================= -->
+@if (currentOrder != null && isPlaying)
+{
+    <div class="modal fade"
+         id="confirmPayModal"
+         tabindex="-1"
+         aria-hidden="true">
 
-                <div class="alert alert-warning mb-0">
-                    <strong>Lưu ý:</strong> Sau khi thanh toán, trạng thái bàn sẽ được kết thúc theo logic hiện tại.
+        <div class="modal-dialog modal-dialog-centered">
+
+            <div class="modal-content border-0 shadow-lg rounded-4">
+
+                <div class="modal-header bg-success text-white">
+
+                    <h5 class="modal-title">
+                        Xác nhận thanh toán
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close btn-close-white"
+                            data-bs-dismiss="modal">
+                    </button>
+
                 </div>
+
+
+                <div class="modal-body p-4">
+
+                    <p class="mb-2">
+
+                        Bạn chắc chắn muốn thanh toán
+                        và xuất hóa đơn?
+
+                    </p>
+
+                    <div class="alert alert-success mb-0">
+
+                        <div>
+
+                            Tiền bàn:
+
+                            <strong id="modalTableFee">
+
+                                @tableFee.ToString("N0")
+                                VND
+
+                            </strong>
+
+                        </div>
+
+                        <div>
+
+                            Tiền món:
+
+                            <strong>
+
+                                @serviceFee.ToString("N0")
+                                VND
+
+                            </strong>
+
+                        </div>
+
+                        <hr />
+
+                        <div>
+
+                            Tổng cộng:
+
+                            <strong id="modalGrandTotal">
+
+                                @currentTotal.ToString("N0")
+                                VND
+
+                            </strong>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <div class="modal-footer border-0">
+
+                    <button type="button"
+                            class="btn btn-light"
+                            data-bs-dismiss="modal">
+
+                        Hủy
+
+                    </button>
+
+
+                    <form asp-controller="Orders"
+                          asp-action="ReleaseTable"
+                          method="post">
+
+                        @Html.AntiForgeryToken()
+
+                        <input type="hidden"
+                               name="orderId"
+                               value="@currentOrder.OrderId" />
+
+                        <input type="hidden"
+                               name="print"
+                               value="false" />
+
+                        <button type="submit"
+                                class="btn btn-success">
+
+                            Xác nhận thanh toán
+
+                        </button>
+
+                    </form>
+
+                </div>
+
             </div>
 
-            <div class="modal-footer border-0 px-4 pb-4 pt-0">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
-
-                <a asp-action="Invoice"
-                       asp-route-orderId="@currentOrder?.OrderId"
-                       class="btn btn-success">
-                    Xác nhận thanh toán
-                </a>
-            </div>
         </div>
+
     </div>
-</div>
+}
+
 
 <script>
-    (function () {
-        const searchInput = document.getElementById('searchInput');
-        const sortSelect = document.getElementById('sortSelect');
-        const clearSearchBtn = document.getElementById('clearSearchBtn');
-        const searchWrap = document.getElementById('searchWrap');
-        const menuGrid = document.getElementById('menuGrid');
-        const filterEmpty = document.getElementById('menuFilterEmpty');
 
-        if (searchInput && sortSelect && menuGrid) {
-            const getItems = () => Array.from(menuGrid.querySelectorAll('.menu-item'));
+    // =========================================================
+    // SEARCH + SORT + CATEGORY TABS
+    // =========================================================
 
-            const normalize = (text) => (text || '').toString().trim().toLowerCase();
+    (function() {
 
-            function updateSearchWrapState() {
-                if (!searchWrap) return;
-                searchWrap.classList.toggle('has-value', !!normalize(searchInput.value));
-            }
+        const searchInput =
+            document.getElementById("searchInput");
 
-            function renderMenu() {
-                const query = normalize(searchInput.value);
-                const order = sortSelect.value || 'desc';
-                const items = getItems();
+        const sortSelect =
+            document.getElementById("sortSelect");
 
-                items.forEach(item => {
-                    const text = normalize(item.dataset.search);
-                    const match = !query || text.includes(query);
-                    item.classList.toggle('is-hidden', !match);
-                });
+        const clearSearchBtn =
+            document.getElementById("clearSearchBtn");
 
-                const visibleItems = items.filter(item => !item.classList.contains('is-hidden'));
-                visibleItems.sort((a, b) => {
-                    const nameA = normalize(a.dataset.name);
-                    const nameB = normalize(b.dataset.name);
-                    return order === 'asc'
-                        ? nameA.localeCompare(nameB, 'vi-VN')
-                        : nameB.localeCompare(nameA, 'vi-VN');
-                });
+        const searchWrap =
+            document.getElementById("searchWrap");
 
-                visibleItems.forEach(item => menuGrid.appendChild(item));
+        const menuGrid =
+            document.getElementById("menuGrid");
 
-                if (filterEmpty) filterEmpty.style.display = visibleItems.length === 0 ? 'block' : 'none';
-                updateSearchWrapState();
-            }
+        const filterEmpty =
+            document.getElementById("menuFilterEmpty");
 
-            searchInput.addEventListener('input', renderMenu);
-            sortSelect.addEventListener('change', renderMenu);
+        const categoryTabs =
+            document.querySelectorAll(
+                ".menu-category-tab"
+            );
 
-            if (clearSearchBtn) {
-                clearSearchBtn.addEventListener('click', function () {
-                    searchInput.value = '';
-                    searchInput.focus();
-                    renderMenu();
-                });
-            }
-
-            renderMenu();
+        if (!menuGrid) {
+            return;
         }
 
-        const startTimeText = '@(startTime?.ToString("yyyy-MM-ddTHH:mm:ss") ?? "")';
-        const pricePerMinute = @pricePerMinute.ToString(CultureInfo.InvariantCulture);
+        let activeCategory = "all";
 
-        const playedTimeEl = document.getElementById("playedTimeText");
-        const playedTimeElTop = document.getElementById("playedTimeTextTop");
-        const tempTableFeeEl = document.getElementById("tempTableFeeText");
-        const tempTableFeeElTop = document.getElementById("tempTableFeeTextTop");
+        function normalize(value) {
 
-        if (!startTimeText || !playedTimeEl || !tempTableFeeEl) return;
+            return (value || "")
+                .toString()
+                .trim()
+                .toLowerCase();
 
-        const startTime = new Date(startTimeText);
+        }
+
+        function getItems() {
+
+            return Array.from(
+                menuGrid.querySelectorAll(".menu-item")
+            );
+
+        }
+
+        function updateCategoryCounts(items) {
+
+            let food = 0;
+            let drink = 0;
+
+            items.forEach(function(item) {
+
+                const category =
+                    normalize(item.dataset.category);
+
+                if (category === "food") {
+                    food++;
+                }
+
+                if (category === "drink") {
+                    drink++;
+                }
+
+            });
+
+            const allElement =
+                document.getElementById("countAll");
+
+            const foodElement =
+                document.getElementById("countFood");
+
+            const drinkElement =
+                document.getElementById("countDrink");
+
+            if (allElement) {
+                allElement.textContent = items.length;
+            }
+
+            if (foodElement) {
+                foodElement.textContent = food;
+            }
+
+            if (drinkElement) {
+                drinkElement.textContent = drink;
+            }
+
+        }
+
+        function renderMenu() {
+
+            const query =
+                searchInput
+                    ? normalize(searchInput.value)
+                    : "";
+
+            const sort =
+                sortSelect
+                    ? sortSelect.value || "desc"
+                    : "desc";
+
+            const items = getItems();
+
+            updateCategoryCounts(items);
+
+            items.forEach(function(item) {
+
+                const text =
+                    normalize(item.dataset.search);
+
+                const category =
+                    normalize(item.dataset.category);
+
+                const matchSearch =
+                    !query ||
+                    text.includes(query);
+
+                const matchCategory =
+                    activeCategory === "all" ||
+                    category ===
+                    normalize(activeCategory);
+
+                const visible =
+                    matchSearch &&
+                    matchCategory;
+
+                item.classList.toggle(
+                    "is-hidden",
+                    !visible
+                );
+
+            });
+
+            const visibleItems =
+                items.filter(function(item) {
+
+                    return !item.classList.contains(
+                        "is-hidden"
+                    );
+
+                });
+
+            visibleItems.sort(function(a, b) {
+
+                const nameA =
+                    normalize(a.dataset.name);
+
+                const nameB =
+                    normalize(b.dataset.name);
+
+                return sort === "asc"
+                    ? nameA.localeCompare(
+                        nameB,
+                        "vi-VN"
+                    )
+                    : nameB.localeCompare(
+                        nameA,
+                        "vi-VN"
+                    );
+
+            });
+
+            visibleItems.forEach(function(item) {
+
+                menuGrid.appendChild(item);
+
+            });
+
+            if (filterEmpty) {
+
+                filterEmpty.style.display =
+                    visibleItems.length === 0
+                        ? "block"
+                        : "none";
+
+            }
+
+            if (searchWrap && searchInput) {
+
+                searchWrap.classList.toggle(
+                    "has-value",
+                    !!normalize(searchInput.value)
+                );
+
+            }
+
+        }
+
+        categoryTabs.forEach(function(tab) {
+
+            tab.addEventListener(
+                "click",
+                function() {
+
+                    activeCategory =
+                        this.dataset.categoryTab || "all";
+
+                    categoryTabs.forEach(
+                        function(otherTab) {
+
+                            otherTab.classList.remove(
+                                "active"
+                            );
+
+                        }
+                    );
+
+                    this.classList.add("active");
+
+                    renderMenu();
+
+                }
+            );
+
+        });
+
+        if (searchInput) {
+
+            searchInput.addEventListener(
+                "input",
+                renderMenu
+            );
+
+        }
+
+        if (sortSelect) {
+
+            sortSelect.addEventListener(
+                "change",
+                renderMenu
+            );
+
+        }
+
+        if (clearSearchBtn && searchInput) {
+
+            clearSearchBtn.addEventListener(
+                "click",
+                function() {
+
+                    searchInput.value = "";
+
+                    searchInput.focus();
+
+                    renderMenu();
+
+                }
+            );
+
+        }
+
+        renderMenu();
+
+    })();
+
+
+    // =========================================================
+    // TÍNH GIỜ + TIỀN BÀN THEO THỜI GIAN THỰC
+    //
+    // ĐẶT TRƯỚC:
+    //      Không tính tiền bàn
+    //
+    // ĐÃ NHẬN BÀN:
+    //      Tính từ CheckInTime
+    // =========================================================
+
+    (function() {
+
+        const isPlaying =
+                @(isPlaying ? "true" : "false");
+
+        const startTimeText =
+            '@(
+        startTime.HasValue
+        ? startTime.Value.ToString("yyyy-MM-ddTHH:mm:ss")
+                    : ""
+                    )';
+
+        const pricePerMinute =
+            @pricePerMinute.ToString(
+            CultureInfo.InvariantCulture
+            );
+
+        const serviceFee =
+            @serviceFee.ToString(
+            CultureInfo.InvariantCulture
+            );
+
+        const discount =
+            @discount.ToString(
+            CultureInfo.InvariantCulture
+            );
+
+        const playedTimeElement =
+            document.getElementById(
+                "playedTimeTextTop"
+            );
+
+        const tableFeeElement =
+            document.getElementById(
+                "tableFeeText"
+            );
+
+        const totalTopElement =
+            document.getElementById(
+                "tempTotalTop"
+            );
+
+        const grandTotalElement =
+            document.getElementById(
+                "grandTotalText"
+            );
+
+        const modalTableFeeElement =
+            document.getElementById(
+                "modalTableFee"
+            );
+
+        const modalGrandTotalElement =
+            document.getElementById(
+                "modalGrandTotal"
+            );
 
         function formatMoney(value) {
-            return Math.round(value).toLocaleString("vi-VN") + " VND";
+
+            return Math.round(value)
+                .toLocaleString("vi-VN")
+                + " VND";
+
+        }
+
+        function updateStaticTotal() {
+
+            const total =
+                Math.max(
+                    0,
+                    serviceFee - discount
+                );
+
+            if (playedTimeElement) {
+
+                playedTimeElement.textContent =
+                    "0 giờ 0 phút";
+
+            }
+
+            if (tableFeeElement) {
+
+                tableFeeElement.textContent =
+                    "0 VND";
+
+            }
+
+            if (totalTopElement) {
+
+                totalTopElement.textContent =
+                    formatMoney(total);
+
+            }
+
+            if (grandTotalElement) {
+
+                grandTotalElement.textContent =
+                    formatMoney(total);
+
+            }
+
+            if (modalTableFeeElement) {
+
+                modalTableFeeElement.textContent =
+                    "0 VND";
+
+            }
+
+            if (modalGrandTotalElement) {
+
+                modalGrandTotalElement.textContent =
+                    formatMoney(total);
+
+            }
+
+        }
+
+        if (!isPlaying || !startTimeText) {
+
+            updateStaticTotal();
+
+            return;
+
+        }
+
+        const startTime =
+            new Date(startTimeText);
+
+        if (isNaN(startTime.getTime())) {
+
+            console.error(
+                "CheckInTime không hợp lệ:",
+                startTimeText
+            );
+
+            updateStaticTotal();
+
+            return;
+
         }
 
         function updateTime() {
-            const now = new Date();
-            let totalMinutes = (now - startTime) / 60000;
-            if (totalMinutes < 0) totalMinutes = 0;
 
-            const hours = Math.floor(totalMinutes / 60);
-            const minutes = Math.floor(totalMinutes % 60);
-            const fee = totalMinutes * pricePerMinute;
+            const now =
+                new Date();
 
-            playedTimeEl.textContent = `${hours} giờ ${minutes} phút`;
-            if (playedTimeElTop) playedTimeElTop.textContent = `${hours} giờ ${minutes} phút`;
-            tempTableFeeEl.textContent = formatMoney(fee);
-            if (tempTableFeeElTop) tempTableFeeElTop.textContent = formatMoney(fee);
+            let elapsedMs =
+                now.getTime()
+                - startTime.getTime();
+
+            if (elapsedMs < 0) {
+
+                elapsedMs = 0;
+
+            }
+
+            const totalMinutes =
+                elapsedMs / 60000;
+
+            const wholeMinutes =
+                Math.floor(totalMinutes);
+
+            const hours =
+                Math.floor(
+                    wholeMinutes / 60
+                );
+
+            const minutes =
+                wholeMinutes % 60;
+
+            const seconds =
+                Math.floor(
+                    (elapsedMs % 60000) / 1000
+                );
+
+            const tableFee =
+                Math.round(
+                    totalMinutes
+                    * pricePerMinute
+                );
+
+            const grandTotal =
+                Math.max(
+                    0,
+                    tableFee
+                    + serviceFee
+                    - discount
+                );
+
+            if (playedTimeElement) {
+
+                playedTimeElement.textContent =
+                    `${hours} giờ ${minutes} phút`;
+
+                playedTimeElement.title =
+                    `${hours} giờ ${minutes} phút ${seconds} giây`;
+
+            }
+
+            if (tableFeeElement) {
+
+                tableFeeElement.textContent =
+                    formatMoney(tableFee);
+
+            }
+
+            if (totalTopElement) {
+
+                totalTopElement.textContent =
+                    formatMoney(grandTotal);
+
+            }
+
+            if (grandTotalElement) {
+
+                grandTotalElement.textContent =
+                    formatMoney(grandTotal);
+
+            }
+
+            if (modalTableFeeElement) {
+
+                modalTableFeeElement.textContent =
+                    formatMoney(tableFee);
+
+            }
+
+            if (modalGrandTotalElement) {
+
+                modalGrandTotalElement.textContent =
+                    formatMoney(grandTotal);
+
+            }
+
         }
 
         updateTime();
-        setInterval(updateTime, 1000);
+
+        setInterval(
+            updateTime,
+            1000
+        );
+
     })();
-</script>
 
-<script>
-    (function () {
-        const isOnsite = document.getElementById('isOnsiteCheckbox');
-        const poolSelect = document.getElementById('poolTableSelect');
-        const createBtn = document.getElementById('createOrderBtn');
-        const validation = document.getElementById('poolTableValidation');
 
-        if (!isOnsite || !poolSelect || !createBtn) return;
+    // =========================================================
+    // VALIDATE CHỌN BÀN
+    // =========================================================
 
-        function updateCreateBtn() {
-            if (isOnsite.checked) {
-                if (!poolSelect.value) {
-                    createBtn.disabled = true;
-                    if (validation) validation.style.display = 'block';
-                } else {
-                    createBtn.disabled = false;
-                    if (validation) validation.style.display = 'none';
-                }
-            } else {
-                createBtn.disabled = false;
-                if (validation) validation.style.display = 'none';
-            }
+    (function() {
+
+        const onsiteCheckbox =
+            document.getElementById(
+                "isOnsiteCheckbox"
+            );
+
+        const poolTableSelect =
+            document.getElementById(
+                "poolTableSelect"
+            );
+
+        const createOrderBtn =
+            document.getElementById(
+                "createOrderBtn"
+            );
+
+        const validation =
+            document.getElementById(
+                "poolTableValidation"
+            );
+
+
+        if (
+            !onsiteCheckbox ||
+            !poolTableSelect ||
+            !createOrderBtn
+        ) {
+
+            return;
+
         }
 
-        isOnsite.addEventListener('change', updateCreateBtn);
-        poolSelect.addEventListener('change', updateCreateBtn);
-        document.addEventListener('DOMContentLoaded', updateCreateBtn);
 
-        // init
-        updateCreateBtn();
+        function updateCreateButton() {
+
+            if (onsiteCheckbox.checked) {
+
+                if (!poolTableSelect.value) {
+
+                    createOrderBtn.disabled =
+                        true;
+
+                    if (validation) {
+
+                        validation.style.display =
+                            "block";
+
+                    }
+
+                }
+                else {
+
+                    createOrderBtn.disabled =
+                        false;
+
+                    if (validation) {
+
+                        validation.style.display =
+                            "none";
+
+                    }
+
+                }
+
+            }
+            else {
+
+                createOrderBtn.disabled =
+                    false;
+
+                if (validation) {
+
+                    validation.style.display =
+                        "none";
+
+                }
+
+            }
+
+        }
+
+
+        onsiteCheckbox.addEventListener(
+            "change",
+            updateCreateButton
+        );
+
+
+        poolTableSelect.addEventListener(
+            "change",
+            updateCreateButton
+        );
+
+
+        updateCreateButton();
+
     })();
+
 </script>

@@ -55,8 +55,8 @@
         }
 
         .brand-icon {
-            width: 68px;
-            height: 68px;
+            width: 78px;
+            height: 78px;
             margin: 0 auto 14px;
             border-radius: 22px;
             background: rgba(255,255,255,.12);
@@ -65,7 +65,15 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.8rem;
+            overflow: hidden;
+        }
+
+        .brand-img {
+            width: 118%;
+            height: 118%;
+            object-fit: contain;
+            display: block;
+            transform: translateY(1px);
         }
 
         .brand h4 {
@@ -167,10 +175,6 @@
     <div class="app-shell">
         <aside class="sidebar">
             <div class="brand">
-                <div class="brand-icon">
-                        <img src="~/images/logo.png" alt="Logo" class="brand-img" onerror="this.style.display='none'" />
-                        <i class="fa-solid fa-bowling-ball" style="display:none"></i>
-                    </div>
                 <h4>Billiard Club</h4>
                 <small>Phần mềm quản lý câu lạc bộ bi-a</small>
             </div>

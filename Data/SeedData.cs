@@ -212,15 +212,7 @@ namespace BilliardClub.Web
                     Description = "Nước suối đóng chai",
                     ImageUrl = CreateServiceImageUrl("Nước suối", "#0f766e")
                 },
-                new ServiceItem
-                {
-                    ServiceName = "Trà chanh",
-                    Unit = "ly",
-                    Price = 20000,
-                    Description = "Trà chanh tươi mát",
-                    ImageUrl = CreateServiceImageUrl("Trà chanh", "#ca8a04")
-                },
-                new ServiceItem
+                  new ServiceItem
                 {
                     ServiceName = "Bia Tiger",
                     Unit = "lon/chai",
@@ -236,6 +228,7 @@ namespace BilliardClub.Web
                     Description = "Bia Heineken lạnh",
                     ImageUrl = CreateServiceImageUrl("Bia Heineken", "#16a34a")
                 }
+
             };
 
             var existingItems = await context.ServiceItems.ToListAsync();

@@ -12,22 +12,35 @@ namespace BilliardClub.Web.Controllers
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _env;
 
-        public PoolTablesController(ApplicationDbContext context, IWebHostEnvironment env)
+        public PoolTablesController(
+            ApplicationDbContext context,
+            IWebHostEnvironment env)
         {
             _context = context;
             _env = env;
         }
 
+        // =========================================================
+        // HÀM LẤY SỐ TRONG TÊN BÀN
+        // =========================================================
         private static int? ExtractLeadingNumber(string? name)
         {
-            if (string.IsNullOrWhiteSpace(name)) return null;
+            if (string.IsNullOrWhiteSpace(name))
+                return null;
 
-            // Try find first occurrence of a number in the name
-            var digits = new string(name.Where(char.IsDigit).ToArray());
-            if (int.TryParse(digits, out var n)) return n;
+            var digits = new string(
+                name.Where(char.IsDigit).ToArray()
+            );
+
+            if (int.TryParse(digits, out int number))
+                return number;
+
             return null;
         }
 
+        // =========================================================
+        // CREATE GET
+        // =========================================================
         [HttpGet]
         public IActionResult Create()
         {
@@ -39,262 +52,482 @@ namespace BilliardClub.Web.Controllers
             });
         }
 
+        // =========================================================
+        // CREATE POST
+        // =========================================================
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(
+            PoolTable poolTable,
+            IFormFile? image)
+        {
+            if (poolTable.HourlyRate <= 0)
+            {
+                poolTable.HourlyRate =
+                    poolTable.TableType == "VIP"
+                        ? 85000m
+                        : 65000m;
+
+                ModelState.Remove(nameof(PoolTable.HourlyRate));
+            }
+
+            if (!ModelState.IsValid)
+                return View(poolTable);
+
+            // Khi tạo mới luôn là bàn trống
+            poolTable.Status = "Trống";
+
+            // =====================================================
+            // UPLOAD ẢNH
+            // =====================================================
+            if (image != null && image.Length > 0)
+            {
+                var uploads = Path.Combine(
+                    _env.WebRootPath ?? "wwwroot",
+                    "uploads",
+                    "tables"
+                );
+
+                Directory.CreateDirectory(uploads);
+
+                var fileName =
+                    Guid.NewGuid().ToString()
+                    + Path.GetExtension(image.FileName);
+
+                var filePath =
+                    Path.Combine(uploads, fileName);
+
+                using var stream =
+                    System.IO.File.Create(filePath);
+
+                await image.CopyToAsync(stream);
+
+                poolTable.ImageUrl =
+                    "/uploads/tables/" + fileName;
+            }
+
+            _context.PoolTables.Add(poolTable);
+
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] =
+                "Đã thêm bàn thành công.";
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        // =========================================================
+        // EDIT GET
+        // =========================================================
         [HttpGet]
         public async Task<IActionResult> Edit(int id)
         {
-            var poolTable = await _context.PoolTables.FindAsync(id);
-            if (poolTable == null)
-            {
+            var table =
+                await _context.PoolTables.FindAsync(id);
+
+            if (table == null)
                 return NotFound();
-            }
 
-            return View(poolTable);
+            return View(table);
         }
 
+        // =========================================================
+        // EDIT POST
+        // =========================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(PoolTable poolTable, IFormFile? image)
-        {
-            if (Request.HasFormContentType)
-            {
-                if (string.IsNullOrWhiteSpace(Request.Form[nameof(PoolTable.HourlyRate)]))
-                {
-                    poolTable.HourlyRate = poolTable.TableType == "VIP" ? 85000m : 65000m;
-                    ModelState.Remove(nameof(PoolTable.HourlyRate));
-                }
-            }
-
-            if (ModelState.IsValid)
-            {
-                if (poolTable.HourlyRate <= 0)
-                {
-                    poolTable.HourlyRate = poolTable.TableType == "VIP" ? 85000m : 65000m;
-                }
-
-                if (image != null && image.Length > 0)
-                {
-                    var uploads = Path.Combine(_env.WebRootPath ?? "wwwroot", "uploads", "tables");
-                    Directory.CreateDirectory(uploads);
-                    var fileName = Guid.NewGuid().ToString() + Path.GetExtension(image.FileName);
-                    var filePath = Path.Combine(uploads, fileName);
-
-                    using (var stream = System.IO.File.Create(filePath))
-                    {
-                        await image.CopyToAsync(stream);
-                    }
-
-                    poolTable.ImageUrl = $"/uploads/tables/{fileName}";
-                }
-
-                _context.Add(poolTable);
-                await _context.SaveChangesAsync();
-                return RedirectToAction(nameof(Index));
-            }
-
-            return View(poolTable);
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(int id, PoolTable poolTable, IFormFile? image)
+        public async Task<IActionResult> Edit(
+            int id,
+            PoolTable poolTable,
+            IFormFile? image)
         {
             if (id != poolTable.PoolTableId)
-            {
                 return NotFound();
+
+            if (poolTable.HourlyRate <= 0)
+            {
+                poolTable.HourlyRate =
+                    poolTable.TableType == "VIP"
+                        ? 85000m
+                        : 65000m;
+
+                ModelState.Remove(nameof(PoolTable.HourlyRate));
             }
 
-            if (Request.HasFormContentType)
-            {
-                if (string.IsNullOrWhiteSpace(Request.Form[nameof(PoolTable.HourlyRate)]))
-                {
-                    poolTable.HourlyRate = poolTable.TableType == "VIP" ? 85000m : 65000m;
-                    ModelState.Remove(nameof(PoolTable.HourlyRate));
-                }
-            }
+            if (!ModelState.IsValid)
+                return View(poolTable);
 
-            if (ModelState.IsValid)
-            {
-                var existing = await _context.PoolTables.FindAsync(id);
-                if (existing == null)
-                {
-                    return NotFound();
-                }
+            var existing =
+                await _context.PoolTables.FindAsync(id);
 
-                existing.TableName = poolTable.TableName;
-                existing.TableType = poolTable.TableType;
+            if (existing == null)
+                return NotFound();
+
+            // =====================================================
+            // KIỂM TRA ORDER ĐANG HOẠT ĐỘNG
+            // =====================================================
+            var hasActiveOrder =
+                await _context.Orders.AnyAsync(o =>
+                    o.PoolTableId == id &&
+                    (
+                        o.Status == "Đặt trước" ||
+                        o.Status == "Đang sử dụng" ||
+                        o.Status == "Đang dùng"
+                    )
+                );
+
+            // =====================================================
+            // CẬP NHẬT THÔNG TIN BÀN
+            // =====================================================
+            existing.TableName = poolTable.TableName;
+            existing.TableType = poolTable.TableType;
+            existing.HourlyRate = poolTable.HourlyRate;
+            existing.Description = poolTable.Description;
+            existing.Note = poolTable.Note;
+
+            // Không cho sửa trạng thái nếu đang có order hoạt động
+            if (!hasActiveOrder)
+            {
                 existing.Status = poolTable.Status;
-                existing.HourlyRate = poolTable.HourlyRate <= 0
-                    ? (poolTable.TableType == "VIP" ? 85000m : 65000m)
-                    : poolTable.HourlyRate;
-                existing.Description = poolTable.Description;
-                existing.Note = poolTable.Note;
-
-                if (image != null && image.Length > 0)
-                {
-                    if (!string.IsNullOrWhiteSpace(existing.ImageUrl) && existing.ImageUrl.StartsWith("/uploads/tables/"))
-                    {
-                        try
-                        {
-                            var oldPath = Path.Combine(_env.WebRootPath ?? "wwwroot", existing.ImageUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
-                            if (System.IO.File.Exists(oldPath))
-                            {
-                                System.IO.File.Delete(oldPath);
-                            }
-                        }
-                        catch
-                        {
-                            // ignore file cleanup errors
-                        }
-                    }
-
-                    var uploads = Path.Combine(_env.WebRootPath ?? "wwwroot", "uploads", "tables");
-                    Directory.CreateDirectory(uploads);
-                    var fileName = Guid.NewGuid().ToString() + Path.GetExtension(image.FileName);
-                    var filePath = Path.Combine(uploads, fileName);
-
-                    using (var stream = System.IO.File.Create(filePath))
-                    {
-                        await image.CopyToAsync(stream);
-                    }
-
-                    existing.ImageUrl = $"/uploads/tables/{fileName}";
-                }
-
-                _context.Update(existing);
-                await _context.SaveChangesAsync();
-                return RedirectToAction(nameof(Index), new { tableId = existing.PoolTableId });
             }
 
-            return View(poolTable);
+            // =====================================================
+            // UPLOAD ẢNH MỚI
+            // =====================================================
+            if (image != null && image.Length > 0)
+            {
+                // Xóa ảnh cũ
+                if (!string.IsNullOrWhiteSpace(existing.ImageUrl) &&
+                    existing.ImageUrl.StartsWith("/uploads/tables/"))
+                {
+                    try
+                    {
+                        var oldPath = Path.Combine(
+                            _env.WebRootPath ?? "wwwroot",
+                            existing.ImageUrl
+                                .TrimStart('/')
+                                .Replace(
+                                    '/',
+                                    Path.DirectorySeparatorChar
+                                )
+                        );
+
+                        if (System.IO.File.Exists(oldPath))
+                            System.IO.File.Delete(oldPath);
+                    }
+                    catch
+                    {
+                        // Không làm dừng quá trình cập nhật
+                    }
+                }
+
+                var uploads = Path.Combine(
+                    _env.WebRootPath ?? "wwwroot",
+                    "uploads",
+                    "tables"
+                );
+
+                Directory.CreateDirectory(uploads);
+
+                var fileName =
+                    Guid.NewGuid().ToString()
+                    + Path.GetExtension(image.FileName);
+
+                var filePath =
+                    Path.Combine(uploads, fileName);
+
+                using var stream =
+                    System.IO.File.Create(filePath);
+
+                await image.CopyToAsync(stream);
+
+                existing.ImageUrl =
+                    "/uploads/tables/" + fileName;
+            }
+
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] =
+                "Đã cập nhật bàn thành công.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new
+                {
+                    tableId = id
+                }
+            );
         }
 
+        // =========================================================
+        // DELETE GET
+        // =========================================================
         [HttpGet]
         public async Task<IActionResult> Delete(int id)
         {
-            var poolTable = await _context.PoolTables
-                .FirstOrDefaultAsync(x => x.PoolTableId == id);
+            var table =
+                await _context.PoolTables
+                    .FirstOrDefaultAsync(
+                        x => x.PoolTableId == id
+                    );
 
-            if (poolTable == null)
-            {
+            if (table == null)
                 return NotFound();
-            }
 
-            var activeStatuses = new[] { "Đang dùng", "Đang sử dụng", "Đặt trước" };
-            ViewBag.HasActiveOrder = await _context.Orders
-                .AnyAsync(o => o.PoolTableId == id && activeStatuses.Contains(o.Status));
-            ViewBag.TotalOrders = await _context.Orders.CountAsync(o => o.PoolTableId == id);
+            var activeStatuses = new[]
+            {
+                "Đặt trước",
+                "Đang sử dụng",
+                "Đang dùng"
+            };
 
-            return View(poolTable);
+            ViewBag.HasActiveOrder =
+                await _context.Orders.AnyAsync(
+                    o =>
+                        o.PoolTableId == id &&
+                        activeStatuses.Contains(o.Status)
+                );
+
+            ViewBag.TotalOrders =
+                await _context.Orders.CountAsync(
+                    o => o.PoolTableId == id
+                );
+
+            return View(table);
         }
 
+        // =========================================================
+        // DELETE POST
+        // =========================================================
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            var poolTable = await _context.PoolTables.FindAsync(id);
-            if (poolTable == null)
-            {
-                return NotFound();
-            }
+            var table =
+                await _context.PoolTables.FindAsync(id);
 
-            var activeStatuses = new[] { "Đang dùng", "Đang sử dụng", "Đặt trước" };
-            var hasActiveOrder = await _context.Orders.AnyAsync(o => o.PoolTableId == id && activeStatuses.Contains(o.Status));
+            if (table == null)
+                return NotFound();
+
+            var activeStatuses = new[]
+            {
+                "Đặt trước",
+                "Đang sử dụng",
+                "Đang dùng"
+            };
+
+            var hasActiveOrder =
+                await _context.Orders.AnyAsync(
+                    o =>
+                        o.PoolTableId == id &&
+                        activeStatuses.Contains(o.Status)
+                );
+
             if (hasActiveOrder)
             {
-                TempData["ErrorMessage"] = "Không thể xóa bàn đang có order hoạt động.";
-                return RedirectToAction(nameof(Index), new { tableId = id });
+                TempData["ErrorMessage"] =
+                    "Không thể xóa bàn đang có order hoạt động.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId = id
+                    }
+                );
             }
 
-            if (!string.IsNullOrWhiteSpace(poolTable.ImageUrl) && poolTable.ImageUrl.StartsWith("/uploads/tables/"))
+            // =====================================================
+            // XÓA ẢNH
+            // =====================================================
+            if (!string.IsNullOrWhiteSpace(table.ImageUrl) &&
+                table.ImageUrl.StartsWith("/uploads/tables/"))
             {
                 try
                 {
-                    var imagePath = Path.Combine(_env.WebRootPath ?? "wwwroot", poolTable.ImageUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                    var imagePath = Path.Combine(
+                        _env.WebRootPath ?? "wwwroot",
+                        table.ImageUrl
+                            .TrimStart('/')
+                            .Replace(
+                                '/',
+                                Path.DirectorySeparatorChar
+                            )
+                    );
+
                     if (System.IO.File.Exists(imagePath))
-                    {
                         System.IO.File.Delete(imagePath);
-                    }
                 }
                 catch
                 {
-                    // ignore cleanup failures
+                    // Không làm dừng quá trình xóa
                 }
             }
 
-            _context.PoolTables.Remove(poolTable);
+            _context.PoolTables.Remove(table);
+
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Đã xóa bàn thành công.";
+            TempData["SuccessMessage"] =
+                "Đã xóa bàn thành công.";
+
             return RedirectToAction(nameof(Index));
         }
 
+        // =========================================================
+        // INDEX - TÌNH TRẠNG BÀN
+        // =========================================================
         [HttpGet]
         public async Task<IActionResult> Index(int? tableId)
         {
-            var tables = await _context.PoolTables
-                .ToListAsync();
+            // =====================================================
+            // LẤY DANH SÁCH BÀN
+            // =====================================================
+            //
+            // QUAN TRỌNG:
+            // Không dùng ExtractLeadingNumber() trực tiếp trong
+            // OrderBy của IQueryable vì EF Core không dịch được
+            // hàm C# này sang SQL.
+            //
+            // Phải ToListAsync() trước rồi mới OrderBy bằng C#.
+            // =====================================================
 
-            // Order tables numerically when possible (e.g., "Bàn 2" before "Bàn 10").
+            var tables =
+                await _context.PoolTables
+                    .ToListAsync();
+
             tables = tables
-                .OrderBy(t => ExtractLeadingNumber(t.TableName) ?? int.MaxValue)
+                .OrderBy(
+                    t => ExtractLeadingNumber(t.TableName)
+                         ?? int.MaxValue
+                )
                 .ThenBy(t => t.TableName)
                 .ToList();
 
             PoolTable? selectedTable = null;
             Order? currentOrder = null;
 
-            // Synchronize table statuses from active orders to avoid stale/inconsistent states.
-            var activeStatuses = new[] { "Đang dùng", "Đang sử dụng", "Đặt trước" };
-            var activeOrders = await _context.Orders
-                .Where(o => o.PoolTableId != null && activeStatuses.Contains(o.Status))
-                .ToListAsync();
+            // =====================================================
+            // ĐỒNG BỘ TRẠNG THÁI BÀN THEO ORDER
+            // =====================================================
 
-            var saveNeeded = false;
-            foreach (var t in tables)
+            foreach (var table in tables)
             {
-                if (t.Status == "Bảo trì") continue; // do not override maintenance
+                // Không thay đổi trạng thái bàn bảo trì
+                if (table.Status == "Bảo trì")
+                    continue;
 
-                var hasActiveOrder = activeOrders.Any(o => o.PoolTableId == t.PoolTableId);
-                var expected = hasActiveOrder ? "Đang sử dụng" : "Trống";
-                if (t.Status != expected)
+                var activeOrder =
+                    await _context.Orders
+                        .Where(o =>
+                            o.PoolTableId == table.PoolTableId &&
+                            (
+                                o.Status == "Đặt trước" ||
+                                o.Status == "Đang sử dụng" ||
+                                o.Status == "Đang dùng"
+                            )
+                        )
+                        .OrderByDescending(
+                            o => o.OrderId
+                        )
+                        .FirstOrDefaultAsync();
+
+                // =================================================
+                // KHÔNG CÓ ORDER HOẠT ĐỘNG
+                // =================================================
+                if (activeOrder == null)
                 {
-                    t.Status = expected;
-                    _context.PoolTables.Update(t);
-                    saveNeeded = true;
+                    if (table.Status != "Trống")
+                    {
+                        table.Status = "Trống";
+                    }
+                }
+
+                // =================================================
+                // ĐANG ĐẶT TRƯỚC
+                // =================================================
+                else if (activeOrder.Status == "Đặt trước")
+                {
+                    table.Status = "Đặt trước";
+                }
+
+                // =================================================
+                // ĐANG SỬ DỤNG
+                // =================================================
+                else
+                {
+                    table.Status = "Đang sử dụng";
                 }
             }
 
-            if (saveNeeded)
-            {
-                await _context.SaveChangesAsync();
-                // refresh local list from db to reflect persisted changes
-                tables = await _context.PoolTables.ToListAsync();
-                tables = tables
-                    .OrderBy(t => ExtractLeadingNumber(t.TableName) ?? int.MaxValue)
-                    .ThenBy(t => t.TableName)
-                    .ToList();
-            }
+            // Lưu trạng thái mới
+            await _context.SaveChangesAsync();
 
-            if (tableId.HasValue && tableId.Value > 0)
-            {
-                selectedTable = await _context.PoolTables
-                    .FirstOrDefaultAsync(x => x.PoolTableId == tableId.Value);
+            // =====================================================
+            // LOAD LẠI DANH SÁCH BÀN
+            // =====================================================
 
+            tables =
+                await _context.PoolTables
+                    .ToListAsync();
+
+            // Sắp xếp sau khi đã lấy dữ liệu từ DB
+            tables = tables
+                .OrderBy(
+                    t => ExtractLeadingNumber(t.TableName)
+                         ?? int.MaxValue
+                )
+                .ThenBy(t => t.TableName)
+                .ToList();
+
+            // =====================================================
+            // LẤY BÀN ĐANG ĐƯỢC CHỌN
+            // =====================================================
+
+            if (tableId.HasValue &&
+                tableId.Value > 0)
+            {
+                selectedTable =
+                    await _context.PoolTables
+                        .FirstOrDefaultAsync(
+                            x =>
+                                x.PoolTableId ==
+                                tableId.Value
+                        );
+
+                // =================================================
+                // LẤY ORDER HIỆN TẠI
+                // =================================================
                 if (selectedTable != null)
                 {
-                    currentOrder = await _context.Orders
-                        .Include(o => o.Customer)
-                        .Include(o => o.PoolTable)
-                        .Include(o => o.Staff)
-                        .Include(o => o.OrderDetails)
-                            .ThenInclude(d => d.ServiceItem)
-                        .Where(o =>
-                            o.PoolTableId == tableId.Value &&
-                            (o.Status == "Đang dùng" || o.Status == "Đang sử dụng" || o.Status == "Đặt trước"))
-                        .OrderByDescending(o => o.OrderId)
-                        .FirstOrDefaultAsync();
+                    currentOrder =
+                        await _context.Orders
+                            .Include(o => o.Customer)
+                            .Include(o => o.PoolTable)
+                            .Include(o => o.Staff)
+                            .Include(o => o.OrderDetails)
+                                .ThenInclude(
+                                    d => d.ServiceItem
+                                )
+                            .Where(o =>
+                                o.PoolTableId ==
+                                    tableId.Value &&
+                                (
+                                    o.Status == "Đặt trước" ||
+                                    o.Status == "Đang sử dụng" ||
+                                    o.Status == "Đang dùng"
+                                )
+                            )
+                            .OrderByDescending(
+                                o => o.OrderId
+                            )
+                            .FirstOrDefaultAsync();
                 }
             }
+
+            // =====================================================
+            // VIEWBAG
+            // =====================================================
 
             ViewBag.SelectedTable = selectedTable;
             ViewBag.SelectedTableId = tableId;
@@ -303,211 +536,547 @@ namespace BilliardClub.Web.Controllers
             return View(tables);
         }
 
+        // =========================================================
+        // START TABLE
+        //
+        // TRƯỜNG HỢP:
+        //
+        // 1. Bàn trống
+        //    -> tạo Order mới
+        //
+        // 2. Bàn đặt trước
+        //    -> lấy Order đặt trước
+        //    -> chuyển thành Đang sử dụng
+        //    -> CheckInTime = thời điểm khách nhận bàn
+        // =========================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> StartTable(int tableId, int? customerId)
+        public async Task<IActionResult> StartTable(
+            int tableId,
+            int? customerId)
         {
-            var table = await _context.PoolTables.FindAsync(tableId);
-            if (table == null) return NotFound();
+            var table =
+                await _context.PoolTables
+                    .FirstOrDefaultAsync(
+                        t => t.PoolTableId == tableId
+                    );
+
+            if (table == null)
+                return NotFound();
+
+            // =====================================================
+            // 1. BÀN ĐẶT TRƯỚC
+            // =====================================================
+
+            var reservedOrder =
+                await _context.Orders
+                    .FirstOrDefaultAsync(o =>
+                        o.PoolTableId == tableId &&
+                        o.Status == "Đặt trước"
+                    );
+
+            if (reservedOrder != null)
+            {
+                // Khách tới nhận bàn
+                reservedOrder.Status =
+                    "Đang sử dụng";
+
+                // Thời gian chơi bắt đầu từ lúc nhận bàn
+                reservedOrder.CheckInTime =
+                    DateTime.Now;
+
+                reservedOrder.CheckOutTime = null;
+
+                if (customerId.HasValue)
+                {
+                    reservedOrder.CustomerId =
+                        customerId.Value;
+                }
+
+                reservedOrder.TableFee = 0;
+                reservedOrder.ServiceFee = 0;
+                reservedOrder.Discount = 0;
+                reservedOrder.FinalAmount = 0;
+
+                table.Status =
+                    "Đang sử dụng";
+
+                await _context.SaveChangesAsync();
+
+                TempData["SuccessMessage"] =
+                    "Đã nhận bàn đặt trước. Bắt đầu tính giờ.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId
+                    }
+                );
+            }
+
+            // =====================================================
+            // 2. BÀN KHÔNG PHẢI TRỐNG
+            // =====================================================
 
             if (table.Status != "Trống")
             {
-                TempData["ErrorMessage"] = "Bàn không trống nên không thể đặt.";
-                return RedirectToAction(nameof(Index), new { tableId });
+                TempData["ErrorMessage"] =
+                    $"Không thể nhận bàn. Trạng thái hiện tại: {table.Status}.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId
+                    }
+                );
             }
+
+            // =====================================================
+            // 3. BÀN TRỐNG -> TẠO ORDER
+            // =====================================================
 
             var order = new Order
             {
                 CustomerId = customerId,
                 PoolTableId = tableId,
-                CheckInTime = DateTime.Now,
-                Status = "Đang sử dụng",
+                StaffId = null,
+
+                CheckInTime =
+                    DateTime.Now,
+
+                ReservationTime = null,
+
+                CheckOutTime = null,
+
+                Status =
+                    "Đang sử dụng",
+
                 TableFee = 0,
                 ServiceFee = 0,
                 Discount = 0,
                 FinalAmount = 0
             };
 
-            table.Status = "Đang sử dụng";
-
             _context.Orders.Add(order);
+
+            table.Status =
+                "Đang sử dụng";
+
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Đặt bàn thành công.";
-            return RedirectToAction(nameof(Index), new { tableId });
+            TempData["SuccessMessage"] =
+                "Đã nhận bàn. Bắt đầu tính giờ.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new
+                {
+                    tableId
+                }
+            );
         }
 
+        // =========================================================
+        // RESERVE TABLE
+        // =========================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ReserveTable(int tableId, int? customerId)
+        public async Task<IActionResult> ReserveTable(
+            int tableId,
+            int? customerId)
         {
-            var table = await _context.PoolTables.FindAsync(tableId);
-            if (table == null) return NotFound();
+            var table =
+                await _context.PoolTables
+                    .FirstOrDefaultAsync(
+                        t => t.PoolTableId == tableId
+                    );
 
+            if (table == null)
+                return NotFound();
+
+            // Chỉ cho đặt bàn trống
             if (table.Status != "Trống")
             {
-                TempData["ErrorMessage"] = "Bàn không trống nên không thể đặt trước.";
-                return RedirectToAction(nameof(Index), new { tableId });
+                TempData["ErrorMessage"] =
+                    $"Không thể đặt trước. Bàn đang ở trạng thái: {table.Status}.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId
+                    }
+                );
             }
+
+            // =====================================================
+            // KHÔNG CHO TẠO 2 RESERVATION CHO CÙNG BÀN
+            // =====================================================
+
+            var oldReservation =
+                await _context.Orders
+                    .FirstOrDefaultAsync(o =>
+                        o.PoolTableId == tableId &&
+                        o.Status == "Đặt trước"
+                    );
+
+            if (oldReservation != null)
+            {
+                TempData["ErrorMessage"] =
+                    "Bàn này đã được đặt trước.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId
+                    }
+                );
+            }
+
+            // =====================================================
+            // TẠO ORDER ĐẶT TRƯỚC
+            // =====================================================
 
             var order = new Order
             {
                 CustomerId = customerId,
                 PoolTableId = tableId,
-                CheckInTime = DateTime.Now,
-                Status = "Đặt trước",
+
+                // Thời điểm đặt trước
+                ReservationTime =
+                    DateTime.Now,
+
+                // Giữ lại theo cấu trúc Order hiện tại
+                // nhưng KHÔNG dùng để tính tiền trước khi nhận bàn
+                CheckInTime =
+                    DateTime.Now,
+
+                CheckOutTime = null,
+
+                Status =
+                    "Đặt trước",
+
                 TableFee = 0,
                 ServiceFee = 0,
                 Discount = 0,
                 FinalAmount = 0
             };
 
-            table.Status = "Đặt trước";
-
             _context.Orders.Add(order);
+
+            table.Status =
+                "Đặt trước";
+
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Đặt trước bàn thành công.";
-            return RedirectToAction(nameof(Index), new { tableId });
+            TempData["SuccessMessage"] =
+                "Đã đặt trước bàn thành công.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new
+                {
+                    tableId
+                }
+            );
         }
 
+        // =========================================================
+        // CANCEL RESERVE
+        // =========================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CancelReserve(int tableId)
+        public async Task<IActionResult> CancelReserve(
+            int tableId)
         {
-            var table = await _context.PoolTables.FindAsync(tableId);
-            if (table == null) return NotFound();
+            var table =
+                await _context.PoolTables
+                    .FirstOrDefaultAsync(
+                        t => t.PoolTableId == tableId
+                    );
 
-            var order = await _context.Orders
-                .FirstOrDefaultAsync(o => o.PoolTableId == tableId && o.Status == "Đặt trước");
+            if (table == null)
+                return NotFound();
 
-            if (order != null)
+            var reservation =
+                await _context.Orders
+                    .FirstOrDefaultAsync(o =>
+                        o.PoolTableId == tableId &&
+                        o.Status == "Đặt trước"
+                    );
+
+            if (reservation != null)
             {
-                _context.Orders.Remove(order);
+                _context.Orders.Remove(reservation);
             }
 
-            table.Status = "Trống";
+            table.Status =
+                "Trống";
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Hủy đặt trước thành công.";
-            return RedirectToAction(nameof(Index), new { tableId });
+            TempData["SuccessMessage"] =
+                "Đã hủy đặt trước thành công.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new
+                {
+                    tableId
+                }
+            );
         }
 
+        // =========================================================
+        // END TABLE
+        // =========================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ReleaseTable(int orderId)
+        public async Task<IActionResult> EndTable(
+            int orderId)
         {
-            var order = await _context.Orders
-                .Include(o => o.PoolTable)
-                .Include(o => o.OrderDetails)
-                    .ThenInclude(d => d.ServiceItem)
-                .FirstOrDefaultAsync(o => o.OrderId == orderId);
+            var order =
+                await _context.Orders
+                    .Include(o => o.PoolTable)
+                    .Include(o => o.OrderDetails)
+                    .FirstOrDefaultAsync(
+                        o => o.OrderId == orderId
+                    );
 
-            if (order == null) return NotFound();
+            if (order == null)
+                return NotFound();
 
-            order.CheckOutTime = DateTime.Now;
-            order.Status = "Đã thanh toán";
+            // =====================================================
+            // ORDER ĐẶT TRƯỚC
+            // =====================================================
+
+            if (order.Status == "Đặt trước")
+            {
+                TempData["ErrorMessage"] =
+                    "Bàn chưa được nhận nên chưa thể trả bàn.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId = order.PoolTableId
+                    }
+                );
+            }
+
+            // =====================================================
+            // ORDER ĐÃ THANH TOÁN
+            // =====================================================
+
+            if (order.Status == "Đã thanh toán")
+            {
+                TempData["ErrorMessage"] =
+                    "Order này đã được thanh toán.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId = order.PoolTableId
+                    }
+                );
+            }
+
+            // =====================================================
+            // THỜI GIAN TRẢ BÀN
+            // =====================================================
+
+            order.CheckOutTime =
+                DateTime.Now;
+
+            order.Status =
+                "Đã thanh toán";
+
+            // =====================================================
+            // TÍNH TIỀN BÀN
+            // =====================================================
 
             if (order.PoolTable != null)
             {
-                var table = order.PoolTable;
-                decimal hourlyRate = table.TableType == "VIP" ? 85000m : 65000m;
+                var table =
+                    order.PoolTable;
 
-                var totalMinutes = (decimal)(order.CheckOutTime.Value - order.CheckInTime).TotalMinutes;
-                if (totalMinutes < 0) totalMinutes = 0;
+                decimal hourlyRate =
+                    table.TableType == "VIP"
+                        ? 85000m
+                        : 65000m;
 
-                var pricePerMinute = hourlyRate / 60m;
-                order.TableFee = Math.Round(totalMinutes * pricePerMinute, 0);
+                var totalMinutes =
+                    (decimal)(
+                        order.CheckOutTime.Value
+                        - order.CheckInTime
+                    ).TotalMinutes;
 
-                table.Status = "Trống";
+                if (totalMinutes < 0)
+                    totalMinutes = 0;
+
+                order.TableFee =
+                    Math.Round(
+                        totalMinutes
+                        * (hourlyRate / 60m),
+                        0
+                    );
+
+                // Trả bàn
+                table.Status =
+                    "Trống";
             }
 
-            order.ServiceFee = await _context.OrderDetails
-                .Where(x => x.OrderId == order.OrderId)
-                .SumAsync(x => x.Amount);
+            // =====================================================
+            // TÍNH TIỀN DỊCH VỤ
+            // =====================================================
 
-            order.FinalAmount = order.TableFee + order.ServiceFee - order.Discount;
-            if (order.FinalAmount < 0) order.FinalAmount = 0;
+            order.ServiceFee =
+                await _context.OrderDetails
+                    .Where(
+                        x =>
+                            x.OrderId ==
+                            order.OrderId
+                    )
+                    .SumAsync(
+                        x => x.Amount
+                    );
+
+            // =====================================================
+            // TÍNH TỔNG TIỀN
+            // =====================================================
+
+            order.FinalAmount =
+                order.TableFee
+                + order.ServiceFee
+                - order.Discount;
+
+            if (order.FinalAmount < 0)
+                order.FinalAmount = 0;
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Trả bàn thành công.";
-            return RedirectToAction("Invoice", "Orders", new { orderId = order.OrderId });
+            TempData["SuccessMessage"] =
+                "Trả bàn thành công.";
+
+            // Chuyển sang hóa đơn
+            return RedirectToAction(
+                "Invoice",
+                "Orders",
+                new
+                {
+                    orderId
+                }
+            );
         }
 
+        // =========================================================
+        // TRANSFER TABLE
+        // =========================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> TransferTable(int orderId, int newTableId)
+        public async Task<IActionResult> TransferTable(
+            int orderId,
+            int newTableId)
         {
-            var order = await _context.Orders
-                .Include(o => o.PoolTable)
-                .FirstOrDefaultAsync(o => o.OrderId == orderId);
+            var order =
+                await _context.Orders
+                    .Include(o => o.PoolTable)
+                    .FirstOrDefaultAsync(
+                        o => o.OrderId == orderId
+                    );
 
-            if (order == null) return NotFound();
+            if (order == null)
+                return NotFound();
 
-            var newTable = await _context.PoolTables.FindAsync(newTableId);
-            if (newTable == null) return NotFound();
+            // =====================================================
+            // KHÔNG CHUYỂN ORDER ĐẶT TRƯỚC
+            // =====================================================
+
+            if (order.Status == "Đặt trước")
+            {
+                TempData["ErrorMessage"] =
+                    "Không thể chuyển bàn khi order đang đặt trước.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId = order.PoolTableId
+                    }
+                );
+            }
+
+            // =====================================================
+            // LẤY BÀN MỚI
+            // =====================================================
+
+            var newTable =
+                await _context.PoolTables
+                    .FirstOrDefaultAsync(
+                        t => t.PoolTableId == newTableId
+                    );
+
+            if (newTable == null)
+                return NotFound();
+
+            // =====================================================
+            // KIỂM TRA BÀN MỚI
+            // =====================================================
 
             if (newTable.Status != "Trống")
             {
-                TempData["ErrorMessage"] = "Bàn mới không trống.";
-                return RedirectToAction(nameof(Index), new { tableId = order.PoolTableId });
+                TempData["ErrorMessage"] =
+                    "Bàn mới không trống.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new
+                    {
+                        tableId = order.PoolTableId
+                    }
+                );
             }
+
+            // =====================================================
+            // BÀN CŨ -> TRỐNG
+            // =====================================================
 
             if (order.PoolTable != null)
             {
-                order.PoolTable.Status = "Trống";
+                order.PoolTable.Status =
+                    "Trống";
             }
 
-            order.PoolTableId = newTableId;
-            newTable.Status = "Đang sử dụng";
+            // =====================================================
+            // ORDER -> BÀN MỚI
+            // =====================================================
+
+            order.PoolTableId =
+                newTableId;
+
+            // =====================================================
+            // BÀN MỚI -> ĐANG SỬ DỤNG
+            // =====================================================
+
+            newTable.Status =
+                "Đang sử dụng";
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Chuyển bàn thành công.";
-            return RedirectToAction(nameof(Index), new { tableId = newTableId });
-        }
+            TempData["SuccessMessage"] =
+                "Chuyển bàn thành công.";
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EndTable(int orderId)
-        {
-            var order = await _context.Orders
-                .Include(o => o.PoolTable)
-                .Include(o => o.OrderDetails)
-                    .ThenInclude(d => d.ServiceItem)
-                .FirstOrDefaultAsync(o => o.OrderId == orderId);
-
-            if (order == null) return NotFound();
-
-            order.CheckOutTime = DateTime.Now;
-            order.Status = "Đã thanh toán";
-
-            if (order.PoolTable != null)
-            {
-                var table = order.PoolTable;
-                decimal hourlyRate = table.TableType == "VIP" ? 85000m : 65000m;
-
-                var totalMinutes = (decimal)(order.CheckOutTime.Value - order.CheckInTime).TotalMinutes;
-                if (totalMinutes < 0) totalMinutes = 0;
-
-                var pricePerMinute = hourlyRate / 60m;
-                order.TableFee = Math.Round(totalMinutes * pricePerMinute, 0);
-
-                table.Status = "Trống";
-            }
-
-            order.ServiceFee = await _context.OrderDetails
-                .Where(x => x.OrderId == order.OrderId)
-                .SumAsync(x => x.Amount);
-
-            order.FinalAmount = order.TableFee + order.ServiceFee - order.Discount;
-            if (order.FinalAmount < 0) order.FinalAmount = 0;
-
-            await _context.SaveChangesAsync();
-
-            return RedirectToAction("Invoice", "Orders", new { orderId = order.OrderId });
+            return RedirectToAction(
+                nameof(Index),
+                new
+                {
+                    tableId = newTableId
+                }
+            );
         }
     }
 }
